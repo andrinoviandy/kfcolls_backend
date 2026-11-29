@@ -5962,25 +5962,41 @@ exports.insertTukarFaktur = async (payload, files, transaction) => {
          */
         const uniquePiutangIds = [...new Set(piutangIds)];
 
-        if (
-            uniquePiutangIds.length !== piutangIds.length
-        ) {
-            throw new Error(
-                'Terdapat piutang yang sama dalam proses Tukar Faktur'
-            );
-        }
+        // if (
+        //     uniquePiutangIds.length !== piutangIds.length
+        // ) {
+        //     throw new Error(
+        //         'Terdapat piutang yang sama dalam proses Tukar Faktur'
+        //     );
+        // }
+
+        /*
+ * Nonaktifkan data Tukar Faktur sebelumnya
+ * jika piutang_id sudah pernah diproses
+ */
+        await model.d_tukar_faktur.update(
+            {
+                flag_aktif: 'T'
+            },
+            {
+                where: {
+                    piutang_id: uniquePiutangIds
+                },
+                transaction
+            }
+        );
 
         /*
          * Cek apakah piutang sudah pernah
          * melakukan proses Tukar Faktur
          */
-        const existingData =
-            await model.d_tukar_faktur.findAll({
-                where: {
-                    piutang_id: uniquePiutangIds
-                },
-                transaction
-            });
+        // const existingData =
+        //     await model.d_tukar_faktur.findAll({
+        //         where: {
+        //             piutang_id: uniquePiutangIds
+        //         },
+        //         transaction
+        //     });
 
         // if (existingData && existingData.length > 0) {
         //     throw new Error(
@@ -6060,24 +6076,26 @@ exports.insertTukarFaktur = async (payload, files, transaction) => {
                     returning: true
                 });
 
-            const payNotif = {
-                notifikasi_id: uuidv4(),
-                no_billing: payload?.no_faktur,
-                title: 'Penukaran Faktur',
-                body: 'Sales Telah Melakukan Tukar Faktur Pada Faktur Ini',
-                created_by: payload?.created_by || '',
-                kegiatan: 'SALES_TUKAR_FAKTUR',
-                user: [
-                    ...new Set(
-                        userToNotif.map((a) => a.user_id)
-                    )
-                ]
-            };
-
-            await this.insertNotifikasi(
-                payNotif,
-                transaction
-            );
+            for (item of payload.faktur) {
+                const payNotif = {
+                    notifikasi_id: uuidv4(),
+                    no_billing: item?.no_faktur,
+                    title: 'Penukaran Faktur',
+                    body: 'Sales Telah Melakukan Tukar Faktur Pada Faktur Ini',
+                    created_by: payload?.created_by || '',
+                    kegiatan: 'SALES_TUKAR_FAKTUR',
+                    user: [
+                        ...new Set(
+                            userToNotif.map((a) => a.user_id)
+                        )
+                    ]
+                };
+    
+                await this.insertNotifikasi(
+                    payNotif,
+                    transaction
+                );
+            }
         }
 
         return {
@@ -7080,16 +7098,15 @@ exports.verifikasiTukarFaktur = async (
          * d_faktur_petugas.kd_status
          */
 
-        if (
-            fakturPetugas.kd_status !== null &&
-            fakturPetugas.kd_status !== undefined &&
-            fakturPetugas.kd_status !== ''
-        ) {
-            throw new Error(
-                'Tukar Faktur sudah pernah diverifikasi'
-            );
-        }
-
+        // if (
+        //     fakturPetugas.kd_status !== null &&
+        //     fakturPetugas.kd_status !== undefined &&
+        //     fakturPetugas.kd_status !== ''
+        // ) {
+        //     throw new Error(
+        //         'Tukar Faktur sudah pernah diverifikasi'
+        //     );
+        // }
 
         /*
          * =====================================================
@@ -7100,17 +7117,7 @@ exports.verifikasiTukarFaktur = async (
         const tanggalVerifikasi =
             new Date();
 
-
-        /*
-         * =====================================================
-         * UPDATE STATUS AKTUAL
-         * =====================================================
-         *
-         * Source of truth status verifikasi
-         * berada di d_faktur_petugas.
-         */
-
-        await fakturPetugas.update(
+        await tukarFaktur.update(
             {
                 kd_status:
                     kd_status
@@ -7120,21 +7127,10 @@ exports.verifikasiTukarFaktur = async (
             }
         );
 
-
-        /*
-         * =====================================================
-         * INSERT HISTORY
-         * =====================================================
-         *
-         * d_status hanya digunakan sebagai
-         * history perubahan status.
-         *
-         * created_at = tanggal verifikasi
-         */
-
         const dataStatus = {
             foreign_id:
-                faktur_petugas_id,
+                // faktur_petugas_id,
+                tukar_faktur_id,
 
             kegiatan:
                 kegiatan ||

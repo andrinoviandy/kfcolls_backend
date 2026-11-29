@@ -5680,6 +5680,10 @@ exports.D_TUKAR_FAKTUR = db.define(
         flag_aktif: {
             type: DataTypes.STRING,
             field: 'flag_aktif'
+        },
+        kd_status: {
+            type: DataTypes.STRING,
+            field: 'kd_status'
         }
     },
     {
@@ -5808,6 +5812,14 @@ exports.D_PEMBAYARAN = db.define('d_pembayaran',
         nama_bank: {
             type: DataTypes.STRING,
             field: 'nama_bank'
+        },
+        faktur_petugas_id: {
+            type: DataTypes.STRING,
+            field: 'faktur_petugas_id'
+        },
+        kd_status: {
+            type: DataTypes.STRING,
+            field: 'kd_status'
         },
     }, {
     schema: 'public',

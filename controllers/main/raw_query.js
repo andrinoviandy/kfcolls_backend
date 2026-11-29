@@ -20008,16 +20008,16 @@ query.getDataTukarFaktur = `
         CASE
             WHEN tf.tukar_faktur_id IS NULL
                 THEN NULL
-            WHEN fp.kd_status IS NULL
+            WHEN tf.kd_status IS NULL
                 THEN 'MENUNGGU_VERIFIKASI'
-            WHEN fp.kd_status = 'S'
+            WHEN tf.kd_status = 'S'
                 THEN 'DITERIMA'
-            WHEN fp.kd_status = 'T'
+            WHEN tf.kd_status = 'T'
                 THEN 'DITOLAK'
             ELSE 'MENUNGGU_VERIFIKASI'
         END AS status_verifikasi_tukar,
 
-        fp.kd_status AS kd_status_verifikasi,
+        tf.kd_status AS kd_status_verifikasi,
 
         ds.status_id,
         ds.foreign_id AS status_foreign_id,
@@ -20063,9 +20063,10 @@ query.getDataTukarFaktur = `
             tf.latitude,
             tf.longitude,
             tf.accuracy,
-            tf.captured_at
+            tf.captured_at,
+            tf.kd_status
         FROM public.d_tukar_faktur tf
-        WHERE tf.piutang_id = p.piutang_id
+        WHERE tf.piutang_id = p.piutang_id and tf.flag_aktif = 'Y'
         ORDER BY
             tf.created_at DESC NULLS LAST,
             tf.tukar_faktur_id DESC
@@ -20098,7 +20099,7 @@ query.getDataTukarFaktur = `
             ds.updated_by,
             ds.updated_at
         FROM public.d_status ds
-        WHERE ds.foreign_id = fp.faktur_petugas_id
+        WHERE ds.foreign_id = tf.tukar_faktur_id
           AND ds.kegiatan = 'TUKAR_FAKTUR'
         ORDER BY
             ds.created_at DESC NULLS LAST,
@@ -20131,9 +20132,10 @@ query.countDataTukarFaktur = `
     -- DATA TUKAR FAKTUR TERAKHIR
     LEFT JOIN LATERAL (
         SELECT
-            tf.tukar_faktur_id
+            tf.tukar_faktur_id,
+            tf.kd_status
         FROM public.d_tukar_faktur tf
-        WHERE tf.piutang_id = p.piutang_id
+        WHERE tf.piutang_id = p.piutang_id and tf.flag_aktif = 'Y'
         ORDER BY
             tf.created_at DESC NULLS LAST,
             tf.tukar_faktur_id DESC
@@ -20175,17 +20177,17 @@ query.summaryDataTukarFaktur = `
 
         COUNT(*) FILTER (
             WHERE tf.tukar_faktur_id IS NOT NULL
-              AND fp.kd_status IS NULL
+              AND tf.kd_status IS NULL
         ) AS menunggu_verifikasi,
 
         COUNT(*) FILTER (
             WHERE tf.tukar_faktur_id IS NOT NULL
-              AND fp.kd_status = 'S'
+              AND tf.kd_status = 'S'
         ) AS diterima,
 
         COUNT(*) FILTER (
             WHERE tf.tukar_faktur_id IS NOT NULL
-              AND fp.kd_status = 'T'
+              AND tf.kd_status = 'T'
         ) AS ditolak
 
     FROM public.d_piutang p
@@ -20193,9 +20195,10 @@ query.summaryDataTukarFaktur = `
     -- DATA TUKAR FAKTUR TERAKHIR
     LEFT JOIN LATERAL (
         SELECT
-            tf.tukar_faktur_id
+            tf.tukar_faktur_id,
+            tf.kd_status
         FROM public.d_tukar_faktur tf
-        WHERE tf.piutang_id = p.piutang_id
+        WHERE tf.piutang_id = p.piutang_id and tf.flag_aktif = 'Y'
         ORDER BY
             tf.created_at DESC NULLS LAST,
             tf.tukar_faktur_id DESC
@@ -20619,7 +20622,7 @@ query.getDataVerifikasiTukarFaktur = `
         fp.faktur_petugas_id,
         fp.nip AS petugas_nip,
         mu.nama AS petugas,
-        fp.kd_status AS kd_status,
+        tf.kd_status AS kd_status,
 
         ds.status_id,
         ds.foreign_id AS status_foreign_id,
@@ -20637,11 +20640,11 @@ query.getDataVerifikasiTukarFaktur = `
         CASE
             WHEN tf.tukar_faktur_id IS NULL
                 THEN 'BELUM_DITUKAR'
-            WHEN fp.kd_status IS NULL
+            WHEN tf.kd_status IS NULL
                 THEN 'MENUNGGU_VERIFIKASI'
-            WHEN fp.kd_status = 'S'
+            WHEN tf.kd_status = 'S'
                 THEN 'DITERIMA'
-            WHEN fp.kd_status = 'T'
+            WHEN tf.kd_status = 'T'
                 THEN 'DITOLAK'
             ELSE 'MENUNGGU_VERIFIKASI'
         END AS status_verifikasi_tukar,
@@ -20649,11 +20652,11 @@ query.getDataVerifikasiTukarFaktur = `
         CASE
             WHEN tf.tukar_faktur_id IS NULL
                 THEN 'Belum Tukar Faktur'
-            WHEN fp.kd_status IS NULL
+            WHEN tf.kd_status IS NULL
                 THEN 'Menunggu Verifikasi'
-            WHEN fp.kd_status = 'S'
+            WHEN tf.kd_status = 'S'
                 THEN 'Diterima'
-            WHEN fp.kd_status = 'T'
+            WHEN tf.kd_status = 'T'
                 THEN 'Ditolak'
             ELSE 'Menunggu Verifikasi'
         END AS status_verifikasi_label,
@@ -20685,9 +20688,10 @@ query.getDataVerifikasiTukarFaktur = `
             tf.longitude,
             tf.accuracy,
             tf.alamat_lokasi,
-            tf.captured_at
+            tf.captured_at,
+            tf.kd_status 
         FROM public.d_tukar_faktur tf
-        WHERE tf.piutang_id = p.piutang_id
+        WHERE tf.piutang_id = p.piutang_id AND tf.flag_aktif = 'Y'
         ORDER BY
             tf.created_at DESC NULLS LAST,
             tf.tukar_faktur_id DESC
@@ -20713,7 +20717,7 @@ query.getDataVerifikasiTukarFaktur = `
             ds.updated_by,
             ds.updated_at
         FROM public.d_status ds
-        WHERE ds.foreign_id = fp.faktur_petugas_id
+        WHERE ds.foreign_id = tf.tukar_faktur_id
           AND ds.kegiatan = 'TUKAR_FAKTUR'
         ORDER BY
             ds.created_at DESC NULLS LAST,
@@ -20729,7 +20733,7 @@ query.getDataVerifikasiTukarFaktur = `
      AND mr.jns_ref = 'cabang_id'
 
     LEFT JOIN public.m_referensi mrs
-      ON mrs.kd_ref = fp.kd_status
+      ON mrs.kd_ref = tf.kd_status
      AND mrs.jns_ref = 'kd_status'
 
     LEFT JOIN public.m_user mu
@@ -20758,9 +20762,10 @@ query.countDataVerifikasiTukarFaktur = `
     -- CEK TUKAR FAKTUR TERAKHIR
     LEFT JOIN LATERAL (
         SELECT
-            tf.tukar_faktur_id
+            tf.tukar_faktur_id,
+            tf.kd_status 
         FROM public.d_tukar_faktur tf
-        WHERE tf.piutang_id = p.piutang_id
+        WHERE tf.piutang_id = p.piutang_id and tf.flag_aktif = 'Y'
         ORDER BY
             tf.created_at DESC NULLS LAST,
             tf.tukar_faktur_id DESC
@@ -20793,15 +20798,15 @@ query.summaryDataVerifikasiTukarFaktur = `
         COUNT(*) AS total_faktur,
 
         COUNT(*) FILTER (
-            WHERE fp.kd_status IS NULL
+            WHERE tf.kd_status IS NULL
         ) AS menunggu_verifikasi,
 
         COUNT(*) FILTER (
-            WHERE fp.kd_status = 'S'
+            WHERE tf.kd_status = 'S'
         ) AS diterima,
 
         COUNT(*) FILTER (
-            WHERE fp.kd_status = 'T'
+            WHERE tf.kd_status = 'T'
         ) AS ditolak
 
     FROM public.d_piutang p
@@ -20809,9 +20814,10 @@ query.summaryDataVerifikasiTukarFaktur = `
     -- CEK TUKAR FAKTUR TERAKHIR
     LEFT JOIN LATERAL (
         SELECT
-            tf.tukar_faktur_id
+            tf.tukar_faktur_id,
+            tf.kd_status 
         FROM public.d_tukar_faktur tf
-        WHERE tf.piutang_id = p.piutang_id
+        WHERE tf.piutang_id = p.piutang_id AND tf.flag_aktif = 'Y'
         ORDER BY
             tf.created_at DESC NULLS LAST,
             tf.tukar_faktur_id DESC
