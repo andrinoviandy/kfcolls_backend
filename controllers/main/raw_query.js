@@ -19646,7 +19646,8 @@ query.getDataFakturPetugas = `
         fp.kembali_penagihan_status AS faktur_kembali_penagihan_status,
         fp.alasan_kembali_penagihan AS alasan_pengembalian_penagihan,
         fp.kembali_penagihan_created_at AS faktur_kembali_penagihan_created_at,
-
+        fp.status_tukar_faktur,
+        fp.status_penagihan,
         CASE
             WHEN fp.fp_tukar_id IS NOT NULL
               OR fp.fp_penagihan_id IS NOT NULL
@@ -19667,10 +19668,12 @@ query.getDataFakturPetugas = `
             tukar.faktur_petugas_id AS fp_tukar_id,
             tukar.nip AS tukar_nip,
             tukar.assigned_at AS tukar_assigned_at,
+            tukar.kd_status AS status_tukar_faktur,
 
             penagihan.faktur_petugas_id AS fp_penagihan_id,
             penagihan.nip AS penagihan_nip,
             penagihan.assigned_at AS penagihan_assigned_at,
+            penagihan.kd_status AS status_penagihan,
 
             kembali_tukar.faktur_petugas_id AS fp_kembali_tukar_id,
             kembali_tukar.kd_status AS kembali_tukar_status,
@@ -19688,7 +19691,8 @@ query.getDataFakturPetugas = `
             SELECT
                 fp.faktur_petugas_id,
                 fp.nip,
-                fp.assigned_at
+                fp.assigned_at,
+                fp.kd_status
             FROM public.d_faktur_petugas fp
             WHERE fp.piutang_id = p.piutang_id
               AND fp.is_active = 'Y'
@@ -19704,7 +19708,8 @@ query.getDataFakturPetugas = `
             SELECT
                 fp.faktur_petugas_id,
                 fp.nip,
-                fp.assigned_at
+                fp.assigned_at,
+                fp.kd_status
             FROM public.d_faktur_petugas fp
             WHERE fp.piutang_id = p.piutang_id
               AND fp.is_active = 'Y'
@@ -19784,14 +19789,20 @@ query.countDataFakturPetugas = `
     LEFT JOIN LATERAL (
         SELECT
             tukar.faktur_petugas_id AS fp_tukar_id,
+            tukar.kd_status AS status_tukar_faktur,
             penagihan.faktur_petugas_id AS fp_penagihan_id,
+            penagihan.kd_status AS status_penagihan,
             kembali_tukar.faktur_petugas_id AS fp_kembali_tukar_id,
             kembali_penagihan.faktur_petugas_id AS fp_kembali_penagihan_id
 
         FROM (SELECT 1) AS base
 
         LEFT JOIN LATERAL (
-            SELECT fp.faktur_petugas_id
+            SELECT
+                fp.faktur_petugas_id,
+                fp.nip,
+                fp.assigned_at,
+                fp.kd_status
             FROM public.d_faktur_petugas fp
             WHERE fp.piutang_id = p.piutang_id
               AND fp.is_active = 'Y'
@@ -19804,7 +19815,11 @@ query.countDataFakturPetugas = `
         ) tukar ON TRUE
 
         LEFT JOIN LATERAL (
-            SELECT fp.faktur_petugas_id
+            SELECT
+                fp.faktur_petugas_id,
+                fp.nip,
+                fp.assigned_at,
+                fp.kd_status
             FROM public.d_faktur_petugas fp
             WHERE fp.piutang_id = p.piutang_id
               AND fp.is_active = 'Y'
@@ -19853,7 +19868,6 @@ query.countDataFakturPetugas = `
         :condition
 `;
 
-
 query.summaryDataFakturPetugas = `
     SELECT
         COUNT(*) AS total_faktur,
@@ -19872,7 +19886,7 @@ query.summaryDataFakturPetugas = `
             WHERE fp.kembali_tukar_id IS NOT NULL
               AND fp.kembali_tukar_status = 'K'
         ) AS faktur_kembali_kendala_customer,
-         
+
         COUNT(*) FILTER (
             WHERE fp.kembali_tukar_id IS NOT NULL
               AND fp.kembali_tukar_status = 'A'
@@ -19898,7 +19912,9 @@ query.summaryDataFakturPetugas = `
     LEFT JOIN LATERAL (
         SELECT
             tukar.faktur_petugas_id AS fp_tukar_id,
+            tukar.kd_status AS status_tukar_faktur,
             penagihan.faktur_petugas_id AS fp_penagihan_id,
+            penagihan.kd_status AS status_penagihan,
 
             kembali_tukar.faktur_petugas_id AS kembali_tukar_id,
             kembali_tukar.kd_status AS kembali_tukar_status,
@@ -19910,7 +19926,11 @@ query.summaryDataFakturPetugas = `
 
         -- Penugasan Tukar Faktur terbaru yang aktif
         LEFT JOIN LATERAL (
-            SELECT fp.faktur_petugas_id
+            SELECT
+                fp.faktur_petugas_id,
+                fp.nip,
+                fp.assigned_at,
+                fp.kd_status
             FROM public.d_faktur_petugas fp
             WHERE fp.piutang_id = p.piutang_id
               AND fp.is_active = 'Y'
@@ -19922,9 +19942,12 @@ query.summaryDataFakturPetugas = `
             LIMIT 1
         ) tukar ON TRUE
 
-        -- Penugasan Penagihan terbaru yang aktif
         LEFT JOIN LATERAL (
-            SELECT fp.faktur_petugas_id
+            SELECT
+                fp.faktur_petugas_id,
+                fp.nip,
+                fp.assigned_at,
+                fp.kd_status
             FROM public.d_faktur_petugas fp
             WHERE fp.piutang_id = p.piutang_id
               AND fp.is_active = 'Y'
