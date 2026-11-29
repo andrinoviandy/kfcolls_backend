@@ -22774,15 +22774,15 @@ query.getMonitoringPenugasan = `
         -- STATUS VERIFIKASI TUKAR FAKTUR
         CASE
             WHEN tf.tukar_faktur_id IS NULL THEN 'BELUM_DITUKAR'
-            WHEN fp_tukar.kd_status = 'S' THEN 'DITERIMA'
-            WHEN fp_tukar.kd_status = 'T' THEN 'DITOLAK'
+            WHEN ds_tukar.kd_status = 'S' THEN 'DITERIMA'
+            WHEN ds_tukar.kd_status = 'T' THEN 'DITOLAK'
             ELSE 'MENUNGGU_VERIFIKASI'
         END AS status_verifikasi_tukar_faktur,
 
         CASE
             WHEN tf.tukar_faktur_id IS NULL THEN 'Belum Tukar Faktur'
-            WHEN fp_tukar.kd_status = 'S' THEN 'Diterima'
-            WHEN fp_tukar.kd_status = 'T' THEN 'Ditolak'
+            WHEN ds_tukar.kd_status = 'S' THEN 'Diterima'
+            WHEN ds_tukar.kd_status = 'T' THEN 'Ditolak'
             ELSE 'Menunggu Verifikasi'
         END AS status_verifikasi_tukar_faktur_label,
 
@@ -22887,9 +22887,10 @@ query.getMonitoringPenugasan = `
             t.piutang_id,
             t.files,
             t.created_at,
-            t.updated_at
+            t.updated_at,
+            t.kd_status
         FROM public.d_tukar_faktur t
-        WHERE t.piutang_id = p.piutang_id
+        WHERE t.piutang_id = p.piutang_id and t.flag_aktif = 'Y'
         ORDER BY
             t.created_at DESC NULLS LAST,
             t.tukar_faktur_id DESC
@@ -22924,7 +22925,7 @@ query.getMonitoringPenugasan = `
             s.keterangan,
             s.kd_status
         FROM public.d_status s
-        WHERE s.foreign_id = fp_tukar.faktur_petugas_id
+        WHERE s.foreign_id = tf.tukar_faktur_id
             AND s.kegiatan = 'TUKAR_FAKTUR'
         ORDER BY
             s.created_at DESC NULLS LAST,
@@ -24053,10 +24054,10 @@ query.getDataLaporan = `
             WHEN tf.tukar_faktur_id IS NULL
                 THEN 'Belum Tukar Faktur'
 
-            WHEN UPPER(COALESCE(fp_tukar.kd_status, '')) = 'S'
+            WHEN UPPER(COALESCE(tf.kd_status, '')) = 'S'
                 THEN 'Terverifikasi'
 
-            WHEN UPPER(COALESCE(fp_tukar.kd_status, '')) = 'T'
+            WHEN UPPER(COALESCE(tf.kd_status, '')) = 'T'
                 THEN 'Ditolak'
 
             ELSE 'Menunggu Verifikasi'
@@ -24074,7 +24075,7 @@ query.getDataLaporan = `
         -- STATUS LUNAS
         -- =============================================
         CASE
-            WHEN p.saldo_piutang_hitung <= 0
+            WHEN p.saldo_piutang_hitung >= 0 AND p.saldo_piutang_hitung < 1
                 THEN 'Sudah Lunas'
             ELSE 'Belum Lunas'
         END AS status_lunas,
@@ -24174,11 +24175,13 @@ query.getDataLaporan = `
     LEFT JOIN LATERAL (
         SELECT
             tf1.tukar_faktur_id,
-            tf1.piutang_id
+            tf1.piutang_id,
+            tf1.kd_status,
+            tf1.faktur_petugas_id
 
         FROM public.d_tukar_faktur tf1
 
-        WHERE tf1.piutang_id = p.piutang_id
+        WHERE tf1.piutang_id = p.piutang_id and tf1.flag_aktif = 'Y'
 
         ORDER BY
             tf1.created_at DESC NULLS LAST,
