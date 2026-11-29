@@ -5814,7 +5814,7 @@ exports.D_PEMBAYARAN = db.define('d_pembayaran',
             field: 'nama_bank'
         },
         faktur_petugas_id: {
-            type: DataTypes.STRING,
+            type: DataTypes.UUID,
             field: 'faktur_petugas_id'
         },
         kd_status: {

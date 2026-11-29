@@ -6452,6 +6452,9 @@ exports.insertBayarFaktur = async (
                                 item?.no_billing ||
                                 null,
 
+                            faktur_petugas_id:
+                                item?.faktur_petugas_id || null,
+
                             total_bayar:
                                 totalBayar,
 
