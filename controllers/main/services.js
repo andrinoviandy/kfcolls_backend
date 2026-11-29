@@ -9660,7 +9660,7 @@ exports.verifikasiBayarFaktur = async (
         if (
             !String(
                 create_document_number || ''
-            ).trim()
+            ).trim() && kd_status === 'S'
         ) {
             throw new Error(
                 'Create Document Number wajib diisi'
@@ -9781,14 +9781,15 @@ exports.verifikasiBayarFaktur = async (
          */
 
         if (
-            create_document_number
+            create_document_number || kd_status
         ) {
             await pembayaran.update(
                 {
                     create_document_number:
                         String(
                             create_document_number
-                        ).trim()
+                        ).trim(),
+                    kd_status: kd_status
                 },
                 {
                     transaction
