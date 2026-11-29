@@ -4750,6 +4750,9 @@ exports.getDataFakturPetugas = async (params = {}) => {
                 sudah_ditugaskan: Number(summary.sudah_ditugaskan || 0),
                 belum_ditugaskan: Number(summary.belum_ditugaskan || 0),
 
+                faktur_kembali_kendala_customer: Number(
+                    summary.faktur_kembali_kendala_customer || 0
+                ),
                 faktur_kembali_tukar_faktur_accept: Number(
                     summary.faktur_kembali_tukar_faktur_accept || 0
                 ),

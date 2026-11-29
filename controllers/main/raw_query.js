@@ -19870,6 +19870,11 @@ query.summaryDataFakturPetugas = `
 
         COUNT(*) FILTER (
             WHERE fp.kembali_tukar_id IS NOT NULL
+              AND fp.kembali_tukar_status = 'K'
+        ) AS faktur_kembali_kendala_customer,
+         
+        COUNT(*) FILTER (
+            WHERE fp.kembali_tukar_id IS NOT NULL
               AND fp.kembali_tukar_status = 'A'
         ) AS faktur_kembali_tukar_faktur_accept,
 
