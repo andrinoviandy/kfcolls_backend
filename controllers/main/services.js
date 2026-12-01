@@ -11569,6 +11569,16 @@ exports.getDataKonfirmasiPiutang = async (params = {}) => {
             bind.end_date = endDate;
         }
 
+        if (
+            ['02', '03'].includes(
+                String(params?.dataUser?.role_id || '')
+            )
+        ) {
+            condition += `
+                AND p.cabang_id = '${params.dataUser.cabang_id}'
+            `;
+        }
+
         // =========================================
         // BUILD QUERY
         // =========================================
