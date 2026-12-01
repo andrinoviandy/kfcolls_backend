@@ -17149,12 +17149,27 @@ WHERE 1 = 1 :condition;
 `
 
 query.getListNotification = `
-SELECT a.*, b.*, dp.no_billing  
-FROM d_notifikasi a left join d_notifikasi_push b ON a.notifikasi_id = b.notifikasi_id left join d_piutang dp on dp.no_billing = a.no_billing 
-WHERE b.user_id = :user_id  
-ORDER BY b.created_at DESC 
-OFFSET (:page - 1) * :limit 
-FETCH NEXT :limit ROWS ONLY;
+    SELECT
+        a.*,
+        b.*,
+        dp.no_billing
+    FROM d_notifikasi a
+    LEFT JOIN d_notifikasi_push b
+        ON a.notifikasi_id = b.notifikasi_id
+    LEFT JOIN d_piutang dp
+        ON dp.no_billing = a.no_billing
+    WHERE b.user_id = :user_id
+    ORDER BY b.created_at DESC
+    OFFSET (:page - 1) * :limit
+    FETCH NEXT :limit ROWS ONLY;
+`;
+
+query.getSummaryNotification = `
+    SELECT
+        COUNT(*) AS summary
+    FROM d_notifikasi_push b
+    WHERE b.user_id = :user_id
+      AND b.is_read = 'T';
 `;
 
 query.historyPenugasan = `

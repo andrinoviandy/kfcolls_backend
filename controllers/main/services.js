@@ -13825,23 +13825,31 @@ exports.readAllNotification = async (payload) => {
 }
 
 exports.getListNotification = async ({ user_id, page, limit }) => {
-    const QUERY = query.getListNotification
-
-    // console.log(user_id, 'user_id');
-
     const bindList = {
         user_id: String(user_id),
         page: page,
         limit: limit
-    }
+    };
 
-    const listNotification = await db.query(QUERY, {
-        replacements: bindList,
-        type: db.QueryTypes.SELECT,
-    })
+    const [listNotification, summaryNotification] = await Promise.all([
+        db.query(query.getListNotification, {
+            replacements: bindList,
+            type: db.QueryTypes.SELECT,
+        }),
 
-    return listNotification
-}
+        db.query(query.getSummaryNotification, {
+            replacements: {
+                user_id: String(user_id)
+            },
+            type: db.QueryTypes.SELECT,
+        })
+    ]);
+
+    return {
+        summary: Number(summaryNotification?.[0]?.summary || 0),
+        list_data: listNotification
+    };
+};
 
 exports.historyPenugasan = async ({ piutang_id, kegiatan }) => {
     const QUERY = query.historyPenugasan
