@@ -24436,8 +24436,8 @@ query.getDataKonfirmasiCustomer = `
         p.cabang,
         mr_cabang.ur_ref AS nama_cabang,
 
-        p.principle,
-        mp.nama_principle,
+        --p.principle,
+        --mp.nama_principle,
 
         p.sales,
         p.nama_sales,
@@ -24469,8 +24469,8 @@ query.getDataKonfirmasiCustomer = `
         ON mr_cabang.kd_ref = p.cabang
         AND mr_cabang.jns_ref = 'cabang_id'
 
-    LEFT JOIN public.m_principle mp
-        ON mp.principle = p.principle
+    --LEFT JOIN public.m_principle mp
+        --ON mp.principle = p.principle
 
     LEFT JOIN LATERAL (
         SELECT

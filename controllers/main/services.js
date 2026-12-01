@@ -31,7 +31,7 @@ const LINK_QRCODE = 'https://kfcolls.kftd.co.id/validasi-approval'
 const nodemailer = require("nodemailer");
 
 const transporter = nodemailer.createTransport({
-    host: process.env.SMTP_HOST || "smtp.gmail.com",
+    host: process.env.SMTP_HOST,
     port: Number(process.env.SMTP_PORT || 587),
     secure:
         String(process.env.SMTP_SECURE || "false").toLowerCase() === "true",
