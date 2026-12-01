@@ -11575,7 +11575,7 @@ exports.getDataKonfirmasiPiutang = async (params = {}) => {
             )
         ) {
             condition += `
-                AND p.cabang_id = '${params.dataUser.cabang_id}'
+                AND p.cabang = '${params.dataUser.cabang_id}'
             `;
         }
 
