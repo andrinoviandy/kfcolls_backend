@@ -19591,7 +19591,7 @@ query.getDataFakturPetugas = `
         p.customer,
         mc.name AS nama_customer,
         p.sales,
-        p.nama_sales,
+        mus.nama AS nama_sales,
         p.cabang,
         mr.ur_ref AS nama_cabang,
         p.posting_date,
@@ -19639,7 +19639,9 @@ query.getDataFakturPetugas = `
         p.updated_by,
         p.updated_at
 
-    FROM public.d_piutang p
+    FROM public.d_piutang p 
+
+    LEFT JOIN m_user mus ON mus.kode_sales = p.sales 
 
     -- DATA PETUGAS DAN RIWAYAT TERAKHIR
     LEFT JOIN LATERAL (
