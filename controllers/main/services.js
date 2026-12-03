@@ -9827,24 +9827,19 @@ exports.verifikasiBayarFaktur = async (
         const dataStatus = {
             foreign_id:
                 pembayaran_id,
-
             kegiatan:
                 kegiatan ||
                 'PENAGIHAN',
-
             kd_status:
                 kd_status,
-
             keterangan:
                 String(
                     keterangan || ''
                 ).trim(),
-
             created_by:
                 payload?.created_by ||
                 payload?.user_id ||
                 'SYSTEM',
-
             created_at:
                 tanggalVerifikasi,
         };
