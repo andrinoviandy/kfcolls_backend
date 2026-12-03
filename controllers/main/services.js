@@ -10943,6 +10943,321 @@ exports.getMonitoringPenugasan = async (params = {}) => {
 };
 
 
+// exports.getDataReportSales = async (params = {}) => {
+//     try {
+//         // =========================================
+//         // HELPER MULTIPLE FILTER
+//         // =========================================
+//         const normalizeFilterValues = (value) => {
+//             const values = Array.isArray(value) ? value : [value];
+
+//             return values
+//                 .filter((item) => item !== undefined && item !== null)
+//                 .flatMap((item) =>
+//                     typeof item === "string" && item.includes(",")
+//                         ? item.split(",")
+//                         : [item]
+//                 )
+//                 .map((item) => String(item).trim())
+//                 .filter(Boolean);
+//         };
+
+//         const isAll = (values) =>
+//             !values.length ||
+//             values.some((item) => item.toUpperCase() === "ALL");
+
+//         // =========================================
+//         // PAGINATION
+//         // =========================================
+//         const page = Math.max(1, Number(params?.page) || 1);
+
+//         const limit = Math.min(
+//             Math.max(1, Number(params?.limit) || 10),
+//             100
+//         );
+
+//         const offset = (page - 1) * limit;
+
+//         const keyword = String(params?.keyword || "").trim();
+
+//         // =========================================
+//         // FILTER
+//         // =========================================
+//         const salesOffices = normalizeFilterValues(
+//             params?.sales_office ?? params?.["sales_office[]"]
+//         );
+
+//         const customers = normalizeFilterValues(
+//             params?.customer ?? params?.["customer[]"]
+//         );
+
+//         const channels = normalizeFilterValues(
+//             params?.channel ?? params?.["channel[]"]
+//         );
+
+//         const principles = normalizeFilterValues(
+//             params?.principle ?? params?.["principle[]"]
+//         );
+
+//         const startDate = String(params?.start_date || "").trim();
+//         const endDate = String(params?.end_date || "").trim();
+
+//         // =========================================
+//         // USER ROLE
+//         // =========================================
+//         const roleId = String(params?.dataUser?.role_id || "");
+//         const roleCabang = params?.dataUser?.cabang_id;
+//         const roleNip = params?.dataUser?.nip;
+
+//         const isPetugas = ["04", "05"].includes(roleId);
+
+//         if (isPetugas && (!roleCabang || !roleNip)) {
+//             throw new Error(
+//                 "Cabang dan NIP user wajib tersedia untuk role ini."
+//             );
+//         }
+
+//         // =========================================
+//         // DYNAMIC CONDITION
+//         // =========================================
+//         let condition = "";
+
+//         const filterBind = {};
+
+//         // =========================================
+//         // FILTER ROLE
+//         // =========================================
+//         if (isPetugas) {
+//             condition += `
+//                 AND p.cabang = :role_cabang 
+//                 AND mu.nip = :role_nip 
+//             `;
+
+//             // AND EXISTS (
+//             //         SELECT 1
+//             //         FROM public.d_faktur_petugas fp_role
+//             //         WHERE fp_role.piutang_id = p.piutang_id 
+//             //             AND fp_role.is_active = 'Y'
+//             //             AND fp_role.nip = :role_nip
+//             //     )
+//             filterBind.role_cabang = roleCabang;
+//             filterBind.role_nip = roleNip;
+//         }
+
+//         // =========================================
+//         // KEYWORD
+//         // =========================================
+//         if (keyword) {
+//             condition += `
+//                 AND (
+//                     p.no_billing ILIKE :keyword
+//                     OR p.customer ILIKE :keyword
+//                     OR p.sales ILIKE :keyword
+//                     OR p.nama_sales ILIKE :keyword
+
+//                     OR EXISTS (
+//                         SELECT 1
+//                         FROM public.d_penjualan dd
+//                         INNER JOIN public.m_principle mp_keyword
+//                             ON mp_keyword.principle = dd.principle
+//                         WHERE dd.billing_no = p.no_billing
+//                             AND mp_keyword.nama_principle ILIKE :keyword
+//                     )
+//                 )
+//             `;
+
+//             filterBind.keyword = `%${keyword}%`;
+//         }
+
+//         // =========================================
+//         // FILTER CABANG
+//         // =========================================
+//         if (!isAll(salesOffices)) {
+//             condition += `
+//                 AND p.cabang IN (:sales_offices)
+//             `;
+
+//             filterBind.sales_offices = salesOffices;
+//         }
+
+//         // =========================================
+//         // FILTER CUSTOMER
+//         // =========================================
+//         if (!isAll(customers)) {
+//             condition += `
+//                 AND p.customer IN (:customers)
+//             `;
+
+//             filterBind.customers = customers;
+//         }
+
+//         // =========================================
+//         // FILTER CHANNEL
+//         // =========================================
+//         if (!isAll(channels)) {
+//             condition += `
+//                 AND p.channel_id IN (:channels)
+//             `;
+
+//             filterBind.channels = channels;
+//         }
+
+//         // =========================================
+//         // FILTER PRINCIPLE
+//         // =========================================
+//         if (!isAll(principles)) {
+//             condition += `
+//                 AND EXISTS (
+//                     SELECT 1
+//                     FROM public.d_penjualan dd
+//                     INNER JOIN public.m_principle mp
+//                         ON mp.principle = dd.principle
+//                     WHERE dd.billing_no = p.no_billing
+//                         AND mp.principle IN (:principles)
+//                 )
+//             `;
+
+//             filterBind.principles = principles;
+//         }
+
+//         // =========================================
+//         // FILTER TANGGAL AWAL
+//         // =========================================
+//         if (startDate) {
+//             condition += `
+//                 AND p.posting_date >= CAST(:start_date AS DATE)
+//             `;
+
+//             filterBind.start_date = startDate;
+//         }
+
+//         // =========================================
+//         // FILTER TANGGAL AKHIR
+//         // =========================================
+//         if (endDate) {
+//             condition += `
+//                 AND p.posting_date < (
+//                     CAST(:end_date AS DATE) + INTERVAL '1 day'
+//                 )
+//             `;
+
+//             filterBind.end_date = endDate;
+//         }
+
+//         // =========================================
+//         // PAYMENT ROLE CONDITION
+//         // =========================================
+//         const rolePaymentCondition = isPetugas
+//             ? `AND pr.nip = :role_nip`
+//             : "";
+
+//         // =========================================
+//         // BUILD QUERY
+//         // =========================================
+//         const dataSQL = query.getDataReportSales
+//             .replace(/:condition/g, condition)
+//             .replace(
+//                 /\/\*ROLE_PAYMENT_CONDITION\*\//g,
+//                 rolePaymentCondition
+//             );
+
+//         const countSQL = query.countDataReportSales
+//             .replace(/:condition/g, condition);
+
+//         const summarySQL = query.summaryDataReportSales
+//             .replace(/:condition/g, condition)
+//             .replace(
+//                 /\/\*ROLE_PAYMENT_CONDITION\*\//g,
+//                 rolePaymentCondition
+//             );
+
+//         // =========================================
+//         // REPLACEMENTS
+//         // =========================================
+//         const replacements = {
+//             ...filterBind,
+//         };
+
+//         // =========================================
+//         // EXECUTE
+//         // =========================================
+//         const [listData, countResult, summaryResult] = await Promise.all([
+//             db.query(dataSQL, {
+//                 replacements: {
+//                     ...replacements,
+//                     limit,
+//                     offset,
+//                 },
+//                 type: db.QueryTypes.SELECT,
+//                 logging: console.log
+//             }),
+
+//             db.query(countSQL, {
+//                 replacements,
+//                 type: db.QueryTypes.SELECT,
+//             }),
+
+//             db.query(summarySQL, {
+//                 replacements,
+//                 type: db.QueryTypes.SELECT,
+//             }),
+//         ]);
+
+//         // =========================================
+//         // RESULT
+//         // =========================================
+//         const totalData = Number(
+//             countResult?.[0]?.total_data || 0
+//         );
+
+//         const summaryData = summaryResult?.[0] || {};
+
+//         return {
+//             total_data: totalData,
+//             total_halaman: Math.ceil(totalData / limit),
+//             page,
+//             limit,
+
+//             list_data: listData.map((item) => ({
+//                 ...item,
+//                 total_transaksi: Number(item.total_transaksi || 0),
+//                 total_customer: Number(item.total_customer || 0),
+//                 total_penjualan: Number(item.total_penjualan || 0),
+//                 total_pencairan: Number(item.total_pencairan || 0),
+//                 total_sisa_pencairan: Number(
+//                     item.total_sisa_pencairan || 0
+//                 ),
+//             })),
+
+//             summary: {
+//                 total_penjualan: Number(
+//                     summaryData.total_penjualan || 0
+//                 ),
+//                 total_pencairan: Number(
+//                     summaryData.total_pencairan || 0
+//                 ),
+//                 total_sisa_pencairan: Number(
+//                     summaryData.total_sisa_pencairan || 0
+//                 ),
+//                 total_transaksi: Number(
+//                     summaryData.total_transaksi || 0
+//                 ),
+//                 total_customer: Number(
+//                     summaryData.total_customer || 0
+//                 ),
+//             },
+//         };
+
+//     } catch (error) {
+//         console.error(
+//             "ERROR SERVICE GET DATA REPORT SALES:",
+//             error
+//         );
+
+//         throw error;
+//     }
+// };
+
 exports.getDataReportSales = async (params = {}) => {
     try {
         // =========================================
@@ -10996,7 +11311,13 @@ exports.getDataReportSales = async (params = {}) => {
         );
 
         const principles = normalizeFilterValues(
-            params?.principle ?? params?.["principle[]"]
+            params?.principle ?? params?.principal ??
+            params?.["principle[]"] ?? params?.["principal[]"]
+        );
+
+        // Filter Sales berdasarkan NIP / user_id Sales
+        const sales = normalizeFilterValues(
+            params?.sales ?? params?.["sales[]"]
         );
 
         const startDate = String(params?.start_date || "").trim();
@@ -11078,6 +11399,17 @@ exports.getDataReportSales = async (params = {}) => {
             `;
 
             filterBind.sales_offices = salesOffices;
+        }
+
+        // =========================================
+        // FILTER SALES
+        // =========================================
+        if (!isAll(sales)) {
+            condition += `
+                AND mu.nip IN (:sales)
+            `;
+
+            filterBind.sales = sales;
         }
 
         // =========================================
