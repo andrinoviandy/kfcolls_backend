@@ -5731,7 +5731,7 @@ exports.D_STATUS = db.define('d_status', {
     updated_at: {
         type: DataTypes.DATE,
         field: 'updated_at'
-    }
+    },
 }, {
     schema: 'public',
     freezeTableName: true,
@@ -5820,6 +5820,10 @@ exports.D_PEMBAYARAN = db.define('d_pembayaran',
         kd_status: {
             type: DataTypes.STRING,
             field: 'kd_status'
+        },
+        create_document_number: {
+            type: DataTypes.STRING,
+            field: 'create_document_number'
         },
     }, {
     schema: 'public',

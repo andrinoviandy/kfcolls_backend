@@ -9846,7 +9846,7 @@ exports.verifikasiBayarFaktur = async (
                 'SYSTEM',
 
             created_at:
-                tanggalVerifikasi
+                tanggalVerifikasi,
         };
 
 

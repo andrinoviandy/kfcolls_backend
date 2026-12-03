@@ -22378,7 +22378,8 @@ query.getDataVerifikasiPembayaran = `
         END AS status_verifikasi,
 
         ds.keterangan AS keterangan_verifikasi,
-        ds.created_at AS tanggal_verifikasi
+        ds.created_at AS tanggal_verifikasi,
+        dp.create_document_number
 
     FROM public.d_pembayaran dp
 
