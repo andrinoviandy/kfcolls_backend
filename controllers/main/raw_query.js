@@ -19114,27 +19114,29 @@ WHERE 1 = 1
 
 query.summaryDataPiutang = `
     WITH payment_rows AS (
-    SELECT
-        dp.no_billing,
-        dp.nominal_bayar AS nominal
-    FROM public.d_pembayaran dp
-    JOIN LATERAL (
         SELECT
-            ds1.kd_status
-        FROM public.d_status ds1
-        WHERE ds1.foreign_id = dp.pembayaran_id
-          AND ds1.kegiatan = 'PENAGIHAN'
-        ORDER BY ds1.created_at DESC NULLS LAST
-        LIMIT 1
-    ) ds ON ds.kd_status = 'S'
+            dp.no_billing,
+            dp.nominal_bayar AS nominal
+        FROM public.d_pembayaran dp
+        JOIN LATERAL (
+            SELECT
+                ds1.kd_status
+            FROM public.d_status ds1
+            WHERE ds1.foreign_id = dp.pembayaran_id
+              AND ds1.kegiatan = 'PENAGIHAN'
+            ORDER BY
+                ds1.created_at DESC NULLS LAST
+            LIMIT 1
+        ) ds
+            ON ds.kd_status = 'S'
 
-    UNION ALL
+        UNION ALL
 
-    SELECT
-        dc.no_billing,
-        dc.nominal_billing AS nominal
-    FROM public.d_cod dc
-),
+        SELECT
+            dc.no_billing,
+            dc.nominal_billing AS nominal
+        FROM public.d_cod dc
+    ),
 
     payment_totals AS (
         SELECT
@@ -19176,17 +19178,13 @@ query.summaryDataPiutang = `
                 ) <= 0
                     THEN 'PAID'
 
-                -- Sudah melewati tanggal jatuh tempo
                 WHEN p.jatuh_tempo::date < CURRENT_DATE
                     THEN 'OVERDUE'
 
-                -- Masuk periode 7 hari sebelum jatuh tempo
-                -- sampai dengan tanggal jatuh tempo
                 WHEN p.jatuh_tempo::date <=
                      CURRENT_DATE + INTERVAL '7 days'
                     THEN 'DUE_SOON'
 
-                -- Lebih dari 7 hari sebelum jatuh tempo
                 ELSE 'NOT_DUE'
             END AS status_piutang,
 
@@ -19198,65 +19196,77 @@ query.summaryDataPiutang = `
             p.channel_id
 
         FROM public.d_piutang p
+
         LEFT JOIN payment_totals pt
             ON pt.no_billing = p.no_billing
     )
 
     SELECT
-        COALESCE(SUM(total_piutang), 0) AS total_piutang,
-        COALESCE(SUM(sudah_dibayar), 0) AS sudah_dibayar,
-        COALESCE(SUM(outstanding), 0) AS outstanding,
+        COALESCE(
+            SUM(
+                COALESCE(p.dpp, 0)
+                + COALESCE(p.ppn, 0)
+            ),
+            0
+        ) AS total_piutang,
+
+        COALESCE(
+            SUM(p.dibayar),
+            0
+        ) AS sudah_dibayar,
+
+        COALESCE(
+            SUM(p.outstanding),
+            0
+        ) AS outstanding,
 
         -- Belum jatuh tempo
         COALESCE(
-            SUM(outstanding) FILTER (
-                WHERE status_piutang = 'NOT_DUE'
-                  AND outstanding > 0
+            SUM(p.outstanding) FILTER (
+                WHERE p.status_piutang = 'NOT_DUE'
+                  AND p.outstanding > 0
             ),
             0
         ) AS not_due_amount,
 
         -- Segera jatuh tempo
         COALESCE(
-            SUM(outstanding) FILTER (
-                WHERE status_piutang = 'DUE_SOON'
-                  AND outstanding > 0
+            SUM(p.outstanding) FILTER (
+                WHERE p.status_piutang = 'DUE_SOON'
+                  AND p.outstanding > 0
             ),
             0
         ) AS due_soon_amount,
 
         -- Sudah jatuh tempo
         COALESCE(
-            SUM(outstanding) FILTER (
-                WHERE status_piutang = 'OVERDUE'
-                  AND outstanding > 0
+            SUM(p.outstanding) FILTER (
+                WHERE p.status_piutang = 'OVERDUE'
+                  AND p.outstanding > 0
             ),
             0
         ) AS overdue_amount,
 
         COUNT(*) FILTER (
-            WHERE status_piutang = 'PAID'
+            WHERE p.status_piutang = 'PAID'
         ) AS paid,
 
         COUNT(*) FILTER (
-            WHERE status_piutang = 'NOT_DUE'
+            WHERE p.status_piutang = 'NOT_DUE'
         ) AS not_due,
 
         COUNT(*) FILTER (
-            WHERE status_piutang = 'DUE_SOON'
+            WHERE p.status_piutang = 'DUE_SOON'
         ) AS due_soon,
 
         COUNT(*) FILTER (
-            WHERE status_piutang = 'OVERDUE'
+            WHERE p.status_piutang = 'OVERDUE'
         ) AS overdue
 
-    FROM (
-        SELECT
-            *,
-            (COALESCE(dpp, 0) + COALESCE(ppn, 0)) AS total_piutang,
-            dibayar AS sudah_dibayar
-        FROM piutang_data
-    ) summary_data;
+    FROM piutang_data p
+
+    WHERE 1 = 1
+        :condition
 `;
 
 query.getUploadedDataPiutang = `
