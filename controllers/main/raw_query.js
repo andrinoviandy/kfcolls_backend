@@ -29823,165 +29823,481 @@ ORDER BY
     bd.name ASC
 `;
 
+// query.getTopPiutangByPrincipalDashboard = `
+// WITH
+// -- =====================================================
+// -- 1. TOTAL PEMBAYARAN
+// -- =====================================================
+// payment_rows AS (
+//     SELECT
+//         dp.no_billing,
+//         dp.nominal_bayar AS nominal
+//     FROM public.d_pembayaran dp
+
+//     INNER JOIN LATERAL (
+//         SELECT ds.kd_status
+//         FROM public.d_status ds
+//         WHERE ds.foreign_id = dp.pembayaran_id
+//           AND ds.kegiatan = 'PENAGIHAN'
+//         ORDER BY
+//             ds.created_at DESC NULLS LAST,
+//             ds.status_id DESC
+//         LIMIT 1
+//     ) status_verifikasi
+//         ON UPPER(COALESCE(status_verifikasi.kd_status, '')) = 'S'
+
+//     UNION ALL
+
+//     SELECT
+//         dc.no_billing,
+//         dc.nominal_billing AS nominal
+//     FROM public.d_cod dc
+// ),
+
+// payment_totals AS (
+//     SELECT
+//         no_billing,
+//         COALESCE(SUM(nominal), 0)::NUMERIC AS dibayar
+//     FROM payment_rows
+//     GROUP BY no_billing
+// ),
+
+// -- =====================================================
+// -- 2. FILTER PIUTANG
+// -- =====================================================
+// filtered_piutang AS MATERIALIZED (
+//     SELECT
+//         p.piutang_id,
+//         p.no_billing,
+//         p.customer,
+//         p.cabang,
+//         p.desc_cust_grp3,
+//         COALESCE(p.dpp, 0)::NUMERIC AS dpp,
+//         COALESCE(p.ppn, 0)::NUMERIC AS ppn
+//     FROM public.d_piutang p
+//     WHERE 1 = 1
+//         AND (:cabang_all = TRUE OR p.cabang IN (:cabang))
+//         AND (:customer_all = TRUE OR p.customer IN (:customer))
+//         AND (:channel_all = TRUE OR p.desc_cust_grp3 IN (:channel))
+//         AND (
+//             :tanggal_mulai IS NULL
+//             OR p.posting_date >= CAST(:tanggal_mulai AS DATE)
+//         )
+//         AND (
+//             :tanggal_akhir IS NULL
+//             OR p.posting_date < CAST(:tanggal_akhir AS DATE) + INTERVAL '1 day'
+//         )
+// ),
+
+// -- =====================================================
+// -- 3. OUTSTANDING PER BILLING
+// -- =====================================================
+// billing_piutang AS (
+//     SELECT
+//         p.no_billing,
+
+//         SUM(p.dpp + p.ppn)::NUMERIC AS total_piutang,
+
+//         SUM(
+//             p.dpp + p.ppn - COALESCE(pay.dibayar, 0)
+//         )::NUMERIC AS outstanding
+
+//     FROM filtered_piutang p
+
+//     LEFT JOIN payment_totals pay
+//         ON pay.no_billing = p.no_billing
+
+//     WHERE p.no_billing IS NOT NULL
+
+//     GROUP BY p.no_billing
+// ),
+
+// -- =====================================================
+// -- 4. BILLING PER PRINCIPAL
+// -- =====================================================
+// principal_billings AS (
+//     SELECT DISTINCT
+//         dp.billing_no,
+//         dp.principle
+//     FROM public.d_penjualan dp
+
+//     INNER JOIN (
+//         SELECT DISTINCT no_billing
+//         FROM filtered_piutang
+//         WHERE no_billing IS NOT NULL
+//     ) fb
+//         ON fb.no_billing = dp.billing_no
+
+//     WHERE
+//         (:principal_all = TRUE OR dp.principle IN (:principal))
+//         AND (:produk_all = TRUE OR dp.material IN (:produk))
+// ),
+
+// -- =====================================================
+// -- 5. REKAP PER PRINCIPAL
+// -- =====================================================
+// principal_summary AS (
+//     SELECT
+//         COALESCE(
+//             NULLIF(TRIM(mp.nama_principle), ''),
+//             pb.principle::TEXT,
+//             'TIDAK DIKETAHUI'
+//         ) AS name,
+
+//         COALESCE(
+//             NULLIF(TRIM(mp.nama_principle), ''),
+//             pb.principle::TEXT,
+//             'TIDAK DIKETAHUI'
+//         ) AS principal,
+
+//         SUM(bp.total_piutang)::NUMERIC AS total_piutang,
+
+//         SUM(bp.outstanding)::NUMERIC AS total_outstanding
+
+//     FROM principal_billings pb
+
+//     INNER JOIN billing_piutang bp
+//         ON bp.no_billing = pb.billing_no
+
+//     LEFT JOIN public.m_principle mp
+//         ON mp.principle = pb.principle
+
+//     GROUP BY
+//         pb.principle,
+//         mp.nama_principle
+// ),
+
+// -- =====================================================
+// -- 6. TOTAL OUTSTANDING
+// -- =====================================================
+// grand_total AS (
+//     SELECT
+//         COALESCE(SUM(total_outstanding), 0)::NUMERIC AS total
+//     FROM principal_summary
+// )
+
+// -- =====================================================
+// -- 7. HASIL AKHIR
+// -- =====================================================
+// SELECT
+//     ps.name,
+//     ps.principal,
+//     ps.total_outstanding AS value,
+//     ps.total_outstanding AS outstanding,
+//     ps.total_outstanding AS total_outstanding,
+//     ps.total_outstanding AS saldo_piutang,
+
+//     CASE
+//         WHEN gt.total <> 0
+//         THEN ROUND(
+//             (ps.total_outstanding / gt.total) * 100,
+//             2
+//         )
+//         ELSE 0
+//     END AS percentage
+
+// FROM principal_summary ps
+
+// CROSS JOIN grand_total gt
+
+// ORDER BY
+//     value DESC,
+//     name ASC
+
+// LIMIT 10
+// `;
+
+
 query.getTopPiutangByPrincipalDashboard = `
 WITH
 -- =====================================================
--- 1. TOTAL PEMBAYARAN
+-- 1. FILTER TRANSAKSI PENJUALAN
+-- SAMA DENGAN DETAIL_PENJUALAN_CTE
 -- =====================================================
-payment_rows AS (
+filtered_penjualan AS (
     SELECT
-        dp.no_billing,
-        dp.nominal_bayar AS nominal
-    FROM public.d_pembayaran dp
-
-    INNER JOIN LATERAL (
-        SELECT ds.kd_status
-        FROM public.d_status ds
-        WHERE ds.foreign_id = dp.pembayaran_id
-          AND ds.kegiatan = 'PENAGIHAN'
-        ORDER BY
-            ds.created_at DESC NULLS LAST,
-            ds.status_id DESC
-        LIMIT 1
-    ) status_verifikasi
-        ON UPPER(COALESCE(status_verifikasi.kd_status, '')) = 'S'
-
-    UNION ALL
-
-    SELECT
-        dc.no_billing,
-        dc.nominal_billing AS nominal
-    FROM public.d_cod dc
-),
-
-payment_totals AS (
-    SELECT
-        no_billing,
-        COALESCE(SUM(nominal), 0)::NUMERIC AS dibayar
-    FROM payment_rows
-    GROUP BY no_billing
-),
-
--- =====================================================
--- 2. FILTER PIUTANG
--- =====================================================
-filtered_piutang AS MATERIALIZED (
-    SELECT
-        p.piutang_id,
-        p.no_billing,
-        p.customer,
-        p.cabang,
-        p.desc_cust_grp3,
-        COALESCE(p.dpp, 0)::NUMERIC AS dpp,
-        COALESCE(p.ppn, 0)::NUMERIC AS ppn
-    FROM public.d_piutang p
+        dp.penjualan_id,
+        dp.billing_no,
+        dp.posting_date,
+        dp.sales_office,
+        dp.principle,
+        dp.material,
+        dp.text_material,
+        dp.bill_to_party,
+        dp.name_bill_to,
+        dp.desc_cust_grp3,
+        dp.total_penjualan,
+        dp.tax_amount,
+        dp.total_cogs
+    FROM public.d_penjualan dp
     WHERE 1 = 1
-        AND (:cabang_all = TRUE OR p.cabang IN (:cabang))
-        AND (:customer_all = TRUE OR p.customer IN (:customer))
-        AND (:channel_all = TRUE OR p.desc_cust_grp3 IN (:channel))
-        AND (
-            :tanggal_mulai IS NULL
-            OR p.posting_date >= CAST(:tanggal_mulai AS DATE)
-        )
-        AND (
-            :tanggal_akhir IS NULL
-            OR p.posting_date < CAST(:tanggal_akhir AS DATE) + INTERVAL '1 day'
-        )
+      AND (
+          :cabang_all = TRUE
+          OR dp.sales_office IN (:cabang)
+      )
+      AND (
+          :principal_all = TRUE
+          OR dp.principle IN (:principal)
+      )
+      AND (
+          :channel_all = TRUE
+          OR dp.desc_cust_grp3 IN (:channel)
+      )
+      AND (
+          :customer_all = TRUE
+          OR dp.bill_to_party IN (:customer)
+      )
+      AND (
+          :produk_all = TRUE
+          OR dp.material IN (:produk)
+      )
+      AND (
+          :tanggal_mulai IS NULL
+          OR dp.posting_date >= CAST(:tanggal_mulai AS DATE)
+      )
+      AND (
+          :tanggal_akhir IS NULL
+          OR dp.posting_date <
+              CAST(:tanggal_akhir AS DATE) + INTERVAL '1 day'
+      )
 ),
 
 -- =====================================================
--- 3. OUTSTANDING PER BILLING
+-- 2. BILLING YANG LOLOS FILTER
+-- =====================================================
+filtered_billing AS (
+    SELECT DISTINCT
+        billing_no
+    FROM filtered_penjualan
+    WHERE billing_no IS NOT NULL
+),
+
+-- =====================================================
+-- 3. TOTAL PIUTANG PER BILLING
+-- SAMA DENGAN DETAIL_PENJUALAN_CTE
 -- =====================================================
 billing_piutang AS (
     SELECT
         p.no_billing,
+        COALESCE(p.dpp, 0) AS dpp,
+        COALESCE(p.ppn, 0) AS ppn,
+        (
+            COALESCE(p.dpp, 0)
+            + COALESCE(p.ppn, 0)
+        ) AS total_piutang_billing
+    FROM public.d_piutang p
+    INNER JOIN filtered_billing fb
+        ON fb.billing_no = p.no_billing
+),
 
-        SUM(p.dpp + p.ppn)::NUMERIC AS total_piutang,
+-- =====================================================
+-- 4. TOTAL COLLECTION PER BILLING
+-- SAMA DENGAN DETAIL_PENJUALAN_CTE
+-- =====================================================
+collection_billing AS (
+    SELECT
+        x.no_billing,
+        SUM(x.nominal_collection) AS total_collection_billing
+    FROM (
+        -- PEMBAYARAN DENGAN STATUS TERAKHIR S
+        SELECT
+            dp.no_billing,
+            SUM(COALESCE(dp.nominal_bayar, 0)) AS nominal_collection
+        FROM public.d_pembayaran dp
+
+        INNER JOIN filtered_billing fb
+            ON fb.billing_no = dp.no_billing
+
+        INNER JOIN LATERAL (
+            SELECT
+                ds1.kd_status
+            FROM public.d_status ds1
+            WHERE ds1.foreign_id = dp.pembayaran_id
+              AND ds1.kegiatan = 'PENAGIHAN'
+            ORDER BY
+                ds1.created_at DESC NULLS LAST
+            LIMIT 1
+        ) ds
+            ON ds.kd_status = 'S'
+
+        GROUP BY dp.no_billing
+
+        UNION ALL
+
+        -- COLLECTION COD
+        SELECT
+            dc.no_billing,
+            SUM(COALESCE(dc.nominal_billing, 0)) AS nominal_collection
+        FROM public.d_cod dc
+
+        INNER JOIN filtered_billing fb
+            ON fb.billing_no = dc.no_billing
+
+        GROUP BY dc.no_billing
+    ) x
+
+    GROUP BY x.no_billing
+),
+
+-- =====================================================
+-- 5. TOTAL PENJUALAN PER BILLING
+-- DENOMINATOR SELURUH PRODUK DALAM BILLING
+-- TIDAK MENGGUNAKAN FILTER PRINCIPAL / PRODUK
+-- =====================================================
+penjualan_billing AS (
+    SELECT
+        dp.billing_no,
 
         SUM(
-            p.dpp + p.ppn - COALESCE(pay.dibayar, 0)
-        )::NUMERIC AS outstanding
+            COALESCE(dp.total_penjualan, 0)
+        ) AS total_penjualan_billing,
 
-    FROM filtered_piutang p
+        SUM(
+            COALESCE(dp.total_penjualan, 0)::NUMERIC
+            + COALESCE(dp.tax_amount, 0)::NUMERIC
+        ) AS total_penjualan_tax_billing
 
-    LEFT JOIN payment_totals pay
-        ON pay.no_billing = p.no_billing
-
-    WHERE p.no_billing IS NOT NULL
-
-    GROUP BY p.no_billing
-),
-
--- =====================================================
--- 4. BILLING PER PRINCIPAL
--- =====================================================
-principal_billings AS (
-    SELECT DISTINCT
-        dp.billing_no,
-        dp.principle
     FROM public.d_penjualan dp
 
-    INNER JOIN (
-        SELECT DISTINCT no_billing
-        FROM filtered_piutang
-        WHERE no_billing IS NOT NULL
-    ) fb
-        ON fb.no_billing = dp.billing_no
+    INNER JOIN filtered_billing fb
+        ON fb.billing_no = dp.billing_no
 
-    WHERE
-        (:principal_all = TRUE OR dp.principle IN (:principal))
-        AND (:produk_all = TRUE OR dp.material IN (:produk))
+    GROUP BY dp.billing_no
 ),
 
 -- =====================================================
--- 5. REKAP PER PRINCIPAL
+-- 6. DETAIL OUTSTANDING PER PRODUK
+-- MENGGUNAKAN RUMUS YANG SAMA DENGAN
+-- DETAIL_PENJUALAN_CTE
+-- =====================================================
+detail_rows AS (
+    SELECT
+        dp.penjualan_id AS id,
+        dp.billing_no,
+        dp.principle,
+        mp.nama_principle,
+
+        dp.material AS produk_id,
+
+        COALESCE(dp.total_penjualan, 0) AS total_penjualan,
+        COALESCE(dp.tax_amount, 0) AS tax_amount,
+
+        -- TOTAL PIUTANG BILLING
+        (
+            COALESCE(p.dpp, 0)
+            + COALESCE(p.ppn, 0)
+        ) AS total_piutang_billing,
+
+        -- TOTAL COLLECTION BILLING
+        COALESCE(cb.total_collection_billing, 0)
+            AS total_collection_billing,
+
+        -- SALDO PIUTANG BILLING
+        (
+            COALESCE(p.dpp, 0)::NUMERIC
+            + COALESCE(p.ppn, 0)::NUMERIC
+            - COALESCE(cb.total_collection_billing, 0)::NUMERIC
+        ) AS saldo_piutang_billing,
+
+        -- PROPORSI PRODUK
+        alokasi.proporsi_produk,
+
+        -- OUTSTANDING PER PRODUK
+        (
+            COALESCE(p.dpp, 0)::NUMERIC
+            + COALESCE(p.ppn, 0)::NUMERIC
+            - COALESCE(cb.total_collection_billing, 0)::NUMERIC
+        ) * alokasi.proporsi_produk
+            AS outstanding_produk
+
+    FROM filtered_penjualan dp
+
+    LEFT JOIN public.m_principle mp
+        ON mp.principle = dp.principle
+
+    LEFT JOIN billing_piutang p
+        ON p.no_billing = dp.billing_no
+
+    LEFT JOIN collection_billing cb
+        ON cb.no_billing = dp.billing_no
+
+    LEFT JOIN penjualan_billing pb
+        ON pb.billing_no = dp.billing_no
+
+    -- HITUNG PROPORSI PRODUK
+    LEFT JOIN LATERAL (
+        SELECT
+            CASE
+                WHEN COALESCE(
+                    pb.total_penjualan_tax_billing, 0
+                ) <> 0
+                THEN
+                    (
+                        COALESCE(
+                            dp.total_penjualan, 0
+                        )::NUMERIC
+                        +
+                        COALESCE(
+                            dp.tax_amount, 0
+                        )::NUMERIC
+                    )
+                    /
+                    NULLIF(
+                        pb.total_penjualan_tax_billing::NUMERIC,
+                        0
+                    )
+                ELSE 0
+            END AS proporsi_produk
+    ) alokasi ON TRUE
+),
+
+-- =====================================================
+-- 7. REKAP OUTSTANDING PER PRINCIPAL
 -- =====================================================
 principal_summary AS (
     SELECT
         COALESCE(
-            NULLIF(TRIM(mp.nama_principle), ''),
-            pb.principle::TEXT,
+            NULLIF(TRIM(dr.nama_principle), ''),
+            dr.principle::TEXT,
             'TIDAK DIKETAHUI'
         ) AS name,
 
         COALESCE(
-            NULLIF(TRIM(mp.nama_principle), ''),
-            pb.principle::TEXT,
+            NULLIF(TRIM(dr.nama_principle), ''),
+            dr.principle::TEXT,
             'TIDAK DIKETAHUI'
         ) AS principal,
 
-        SUM(bp.total_piutang)::NUMERIC AS total_piutang,
+        SUM(
+            COALESCE(dr.outstanding_produk, 0)
+        )::NUMERIC AS total_outstanding
 
-        SUM(bp.outstanding)::NUMERIC AS total_outstanding
-
-    FROM principal_billings pb
-
-    INNER JOIN billing_piutang bp
-        ON bp.no_billing = pb.billing_no
-
-    LEFT JOIN public.m_principle mp
-        ON mp.principle = pb.principle
+    FROM detail_rows dr
 
     GROUP BY
-        pb.principle,
-        mp.nama_principle
+        dr.principle,
+        dr.nama_principle
 ),
 
 -- =====================================================
--- 6. TOTAL OUTSTANDING
+-- 8. TOTAL OUTSTANDING
 -- =====================================================
 grand_total AS (
     SELECT
-        COALESCE(SUM(total_outstanding), 0)::NUMERIC AS total
+        COALESCE(
+            SUM(total_outstanding),
+            0
+        )::NUMERIC AS total
     FROM principal_summary
 )
 
 -- =====================================================
--- 7. HASIL AKHIR
+-- 9. HASIL AKHIR
 -- =====================================================
 SELECT
     ps.name,
     ps.principal,
+
     ps.total_outstanding AS value,
     ps.total_outstanding AS outstanding,
     ps.total_outstanding AS total_outstanding,

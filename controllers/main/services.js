@@ -15761,9 +15761,34 @@ exports.getCollectionByDimensionDashboard = async (
     }
 };
 
-exports.getTopPiutangByPrincipalDashboard = async (
-    params = {}
-) => {
+// exports.getTopPiutangByPrincipalDashboard = async (
+//     params = {}
+// ) => {
+//     try {
+//         const filters = getDashboardAggregateFilters(params);
+
+//         const listData = await runSelect(
+//             query.getTopPiutangByPrincipalDashboard,
+//             filters
+//         );
+
+//         return {
+//             list_data: Array.isArray(listData)
+//                 ? listData
+//                 : []
+//         };
+
+//     } catch (error) {
+//         console.error(
+//             'ERROR SERVICE GET TOP PIUTANG BY PRINCIPAL DASHBOARD:',
+//             error
+//         );
+
+//         throw error;
+//     }
+// };
+
+exports.getTopPiutangByPrincipalDashboard = async (params = {}) => {
     try {
         const filters = getDashboardAggregateFilters(params);
 
@@ -15773,11 +15798,8 @@ exports.getTopPiutangByPrincipalDashboard = async (
         );
 
         return {
-            list_data: Array.isArray(listData)
-                ? listData
-                : []
+            list_data: Array.isArray(listData) ? listData : []
         };
-
     } catch (error) {
         console.error(
             'ERROR SERVICE GET TOP PIUTANG BY PRINCIPAL DASHBOARD:',
