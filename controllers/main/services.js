@@ -15129,7 +15129,7 @@ exports.getDetailPiutangDashboard = async (params = {}) => {
         );
 
         const limit = Math.min(
-            10,
+            100,
             Math.max(
                 1,
                 Number.parseInt(params.limit, 10) || 10
