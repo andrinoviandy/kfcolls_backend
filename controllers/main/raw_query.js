@@ -24765,158 +24765,494 @@ const DASHBOARD_CONDITION = `
 // CROSS JOIN collection_summary cs
 // `;
 
+// query.getSalesOpenInvoiceDashboard = `
+// WITH
+// -- 1. FILTER DATA PIUTANG
+// filtered_piutang AS (
+//     SELECT
+//         p.piutang_id,
+//         p.no_billing,
+//         p.customer,
+//         p.cabang,
+//         p.channel_id,
+//         p.posting_date,
+//         p.jatuh_tempo,
+//         p.dpp,
+//         p.ppn,
+//         COALESCE(p.dpp, 0) + COALESCE(p.ppn, 0) AS total_piutang
+//     FROM public.d_piutang p
+//     WHERE ${DASHBOARD_CONDITION}
+// ),
 
-query.getSalesOpenInvoiceDashboard = `
+// -- 2. BILLING YANG MASUK FILTER DASHBOARD
+// filtered_billing AS (
+//     SELECT DISTINCT
+//         no_billing
+//     FROM filtered_piutang
+//     WHERE no_billing IS NOT NULL
+// ),
+
+// -- 3. TOTAL PENJUALAN
+// sales_summary AS (
+//     SELECT
+//         COALESCE(SUM(dp.total_penjualan), 0) AS total_penjualan
+//     FROM public.d_penjualan dp
+//     INNER JOIN filtered_billing fb
+//         ON fb.no_billing = dp.billing_no
+// ),
+
+// -- 4. TOTAL PIUTANG DAN JUMLAH INVOICE
+// piutang_summary AS (
+//     SELECT
+//         COALESCE(
+//             SUM(p.total_piutang),
+//             0
+//         ) AS total_piutang,
+//         COUNT(*) AS jumlah_invoice
+//     FROM filtered_piutang p
+// ),
+
+// -- 5. PEMBAYARAN TERVERIFIKASI
+// -- MENGIKUTI summaryDataBayarFaktur
+// verified_payment AS (
+//     SELECT
+//         BTRIM(COALESCE(dp.no_billing, '')) AS no_billing,
+//         SUM(
+//             COALESCE(dp.nominal_bayar, 0)
+//         ) AS total_terverifikasi
+//     FROM public.d_pembayaran dp
+//     WHERE EXISTS (
+//         SELECT 1
+//         FROM public.d_status ds
+//         WHERE ds.foreign_id = dp.pembayaran_id
+//           AND ds.kegiatan = 'PENAGIHAN'
+//           AND ds.kd_status = 'S'
+//     )
+//     GROUP BY
+//         BTRIM(COALESCE(dp.no_billing, ''))
+// ),
+
+// -- 6. TOTAL COD
+// -- COD DIHITUNG SEBAGAI COLLECTION TERVERIFIKASI
+// cod_payment AS (
+//     SELECT
+//         BTRIM(COALESCE(dc.no_billing, '')) AS no_billing,
+//         SUM(
+//             COALESCE(dc.nominal_billing, 0)
+//         ) AS total_cod
+//     FROM public.d_cod dc
+//     GROUP BY
+//         BTRIM(COALESCE(dc.no_billing, ''))
+// ),
+
+// -- 7. TOTAL COLLECTION PER BILLING
+// collection_per_billing AS (
+//     SELECT
+//         fb.no_billing,
+//         COALESCE(vp.total_terverifikasi, 0)
+//         + COALESCE(cp.total_cod, 0) AS total_collection
+//     FROM (
+//         SELECT DISTINCT
+//             BTRIM(COALESCE(no_billing, '')) AS no_billing
+//         FROM filtered_piutang
+//     ) fb
+//     LEFT JOIN verified_payment vp
+//         ON vp.no_billing = fb.no_billing
+//     LEFT JOIN cod_payment cp
+//         ON cp.no_billing = fb.no_billing
+// ),
+
+// -- 8. COLLECTION PER PIUTANG
+// -- SAMA DENGAN POLA LATERAL DI summaryDataBayarFaktur
+// collection_per_piutang AS (
+//     SELECT
+//         p.piutang_id,
+//         p.no_billing,
+//         COALESCE(c.total_collection, 0) AS total_collection
+//     FROM filtered_piutang p
+//     LEFT JOIN collection_per_billing c
+//         ON c.no_billing = BTRIM(COALESCE(p.no_billing, ''))
+// ),
+
+// -- 9. TOTAL COLLECTION
+// -- DIJUMLAHKAN PER piutang_id, BUKAN DISTINCT billing
+// collection_summary AS (
+//     SELECT
+//         COALESCE(
+//             SUM(c.total_collection),
+//             0
+//         ) AS total_collection
+//     FROM collection_per_piutang c
+// ),
+
+// -- 10. JUMLAH INVOICE OUTSTANDING
+// invoice_summary AS (
+//     SELECT
+//         COUNT(*) FILTER (
+//             WHERE p.total_piutang >
+//                 COALESCE(c.total_collection, 0)
+//         ) AS invoice_outstanding
+//     FROM filtered_piutang p
+//     LEFT JOIN collection_per_billing c
+//         ON c.no_billing = BTRIM(COALESCE(p.no_billing, ''))
+// )
+
+// -- 11. HASIL AKHIR
+// SELECT
+//     ss.total_penjualan,
+//     ps.total_piutang,
+//     cs.total_collection,
+
+//     GREATEST(
+//         ps.total_piutang - cs.total_collection,
+//         0
+//     ) AS saldo_piutang,
+
+//     ps.jumlah_invoice,
+//     COALESCE(ins.invoice_outstanding, 0) AS invoice_outstanding
+
+// FROM sales_summary ss
+// CROSS JOIN piutang_summary ps
+// CROSS JOIN collection_summary cs
+// CROSS JOIN invoice_summary ins
+// `;
+const DETAIL_PENJUALAN_CTE = `
 WITH
--- 1. FILTER DATA PIUTANG
-filtered_piutang AS (
+-- 1. FILTER TRANSAKSI PENJUALAN
+filtered_penjualan AS (
     SELECT
-        p.piutang_id,
-        p.no_billing,
-        p.customer,
-        p.cabang,
-        p.channel_id,
-        p.posting_date,
-        p.jatuh_tempo,
-        p.dpp,
-        p.ppn,
-        COALESCE(p.dpp, 0) + COALESCE(p.ppn, 0) AS total_piutang
-    FROM public.d_piutang p
-    WHERE ${DASHBOARD_CONDITION}
+        dp.penjualan_id,
+        dp.billing_no,
+        dp.posting_date,
+        dp.sales_office,
+        dp.principle,
+        dp.material,
+        dp.text_material,
+        dp.bill_to_party,
+        dp.name_bill_to,
+        dp.desc_cust_grp3,
+        dp.total_penjualan,
+        dp.tax_amount,
+        dp.total_cogs
+    FROM public.d_penjualan dp
+    WHERE 1 = 1
+      AND (
+          :cabang_all = TRUE
+          OR dp.sales_office IN (:cabang)
+      )
+      AND (
+          :principal_all = TRUE
+          OR dp.principle IN (:principal)
+      )
+      AND (
+          :channel_all = TRUE
+          OR dp.desc_cust_grp3 IN (:channel)
+      )
+      AND (
+          :customer_all = TRUE
+          OR dp.bill_to_party IN (:customer)
+      )
+      AND (
+          :produk_all = TRUE
+          OR dp.material IN (:produk)
+      )
+      AND (
+          :tanggal_mulai IS NULL
+          OR dp.posting_date >= CAST(:tanggal_mulai AS DATE)
+      )
+      AND (
+          :tanggal_akhir IS NULL
+          OR dp.posting_date <
+              CAST(:tanggal_akhir AS DATE) + INTERVAL '1 day'
+      )
 ),
-
--- 2. BILLING YANG MASUK FILTER DASHBOARD
+-- 2. BILLING YANG LOLOS FILTER
 filtered_billing AS (
     SELECT DISTINCT
-        no_billing
-    FROM filtered_piutang
-    WHERE no_billing IS NOT NULL
+        billing_no
+    FROM filtered_penjualan
+    WHERE billing_no IS NOT NULL
 ),
+-- 3. TOTAL COLLECTION PER BILLING
+collection_billing AS (
+    SELECT
+        x.no_billing,
+        SUM(x.nominal_collection) AS total_collection_billing
+    FROM (
+        SELECT
+            dp.no_billing,
+            SUM(COALESCE(dp.nominal_bayar, 0)) AS nominal_collection
+        FROM public.d_pembayaran dp
+        INNER JOIN filtered_billing fb
+            ON fb.billing_no = dp.no_billing
+        WHERE EXISTS (
+            SELECT 1
+            FROM public.d_status ds
+            WHERE ds.foreign_id = dp.pembayaran_id
+              AND ds.kegiatan = 'PENAGIHAN'
+              AND UPPER(COALESCE(ds.kd_status, '')) = 'S'
+        )
+        GROUP BY dp.no_billing
 
--- 3. TOTAL PENJUALAN
+        UNION ALL
+
+        SELECT
+            dc.no_billing,
+            SUM(COALESCE(dc.nominal_billing, 0)) AS nominal_collection
+        FROM public.d_cod dc
+        INNER JOIN filtered_billing fb
+            ON fb.billing_no = dc.no_billing
+        GROUP BY dc.no_billing
+    ) x
+    GROUP BY x.no_billing
+),
+-- 4. TOTAL PENJUALAN PER BILLING
+-- Denominator tetap memakai SELURUH produk dalam billing,
+-- bukan hanya produk yang lolos filter dashboard.
+penjualan_billing AS (
+    SELECT
+        pb.billing_no,
+        pb.total_penjualan_billing,
+        pb.total_penjualan_tax_billing,
+        pb.posting_date,
+        COALESCE(mt.top_hari, 0) AS top_hari,
+        CASE
+            WHEN pb.posting_date IS NOT NULL
+            THEN pb.posting_date + COALESCE(mt.top_hari, 0)
+            ELSE NULL
+        END AS jatuh_tempo
+    FROM (
+        SELECT
+            dp.billing_no,
+            SUM(COALESCE(dp.total_penjualan, 0)) AS total_penjualan_billing,
+            SUM(
+                COALESCE(dp.total_penjualan, 0)::NUMERIC
+                + COALESCE(dp.tax_amount, 0)::NUMERIC
+            ) AS total_penjualan_tax_billing,
+            MAX(dp.posting_date)::DATE AS posting_date,
+            MAX(dp.desc_cust_grp3) AS desc_cust_grp3
+        FROM public.d_penjualan dp
+        INNER JOIN filtered_billing fb
+            ON fb.billing_no = dp.billing_no
+        GROUP BY dp.billing_no
+    ) pb
+    LEFT JOIN LATERAL (
+        SELECT
+            MAX(
+                COALESCE(
+                    NULLIF(TRIM(mt.top::TEXT), '')::INTEGER,
+                    0
+                )
+            ) AS top_hari
+        FROM public.m_top mt
+        WHERE REPLACE(LOWER(mt.desc_cust_grp3), ' ', '') =
+              REPLACE(LOWER(pb.desc_cust_grp3), ' ', '')
+    ) mt ON TRUE
+),
+-- 5. DETAIL PIUTANG PER PRODUK
+detail_rows AS (
+    SELECT
+        dp.penjualan_id AS id,
+        dp.billing_no,
+        dp.posting_date::DATE AS tanggal,
+
+        dp.sales_office,
+        mr.ur_ref AS nama_cabang,
+
+        dp.principle,
+        mp.nama_principle,
+        mp.nama_principle AS principal,
+
+        dp.material AS produk_id,
+        dp.text_material AS nama_produk,
+
+        dp.bill_to_party AS customer_id,
+        dp.name_bill_to AS customer,
+
+        dp.desc_cust_grp3 AS channel,
+
+        COALESCE(dp.total_penjualan, 0) AS total_penjualan,
+        COALESCE(dp.tax_amount, 0) AS tax_amount,
+        COALESCE(dp.total_cogs, 0) AS total_cogs,
+
+        -- Total piutang billing (sebelum dikurangi collection)
+        COALESCE(p.dpp, 0) + COALESCE(p.ppn, 0)
+            AS total_piutang_billing,
+
+        COALESCE(cb.total_collection_billing, 0)
+            AS total_collection_billing,
+
+        -- Alokasi total piutang ke masing-masing produk
+        CASE
+            WHEN COALESCE(pb.total_penjualan_tax_billing, 0) <> 0
+            THEN
+                (
+                    COALESCE(p.dpp, 0)::NUMERIC
+                    + COALESCE(p.ppn, 0)::NUMERIC
+                ) * (
+                    (
+                        COALESCE(dp.total_penjualan, 0)::NUMERIC
+                        + COALESCE(dp.tax_amount, 0)::NUMERIC
+                    )
+                    / NULLIF(
+                        pb.total_penjualan_tax_billing::NUMERIC,
+                        0
+                    )
+                )
+            ELSE 0
+        END AS total_piutang_produk,
+
+        -- Alokasi collection ke masing-masing produk
+        CASE
+            WHEN COALESCE(pb.total_penjualan_tax_billing, 0) <> 0
+            THEN
+                (
+                    (
+                        COALESCE(dp.total_penjualan, 0)::NUMERIC
+                        + COALESCE(dp.tax_amount, 0)::NUMERIC
+                    )
+                    / NULLIF(
+                        pb.total_penjualan_tax_billing::NUMERIC,
+                        0
+                    )
+                ) * COALESCE(cb.total_collection_billing, 0)
+            ELSE 0
+        END AS collection_produk,
+
+        -- Saldo piutang = total piutang - total collection
+        (
+            CASE
+                WHEN COALESCE(pb.total_penjualan_tax_billing, 0) <> 0
+                THEN
+                    (
+                        COALESCE(p.dpp, 0)::NUMERIC
+                        + COALESCE(p.ppn, 0)::NUMERIC
+                    ) * (
+                        (
+                            COALESCE(dp.total_penjualan, 0)::NUMERIC
+                            + COALESCE(dp.tax_amount, 0)::NUMERIC
+                        )
+                        / NULLIF(
+                            pb.total_penjualan_tax_billing::NUMERIC,
+                            0
+                        )
+                    )
+                ELSE 0
+            END
+            -
+            CASE
+                WHEN COALESCE(pb.total_penjualan_tax_billing, 0) <> 0
+                THEN
+                    (
+                        (
+                            COALESCE(dp.total_penjualan, 0)::NUMERIC
+                            + COALESCE(dp.tax_amount, 0)::NUMERIC
+                        )
+                        / NULLIF(
+                            pb.total_penjualan_tax_billing::NUMERIC,
+                            0
+                        )
+                    ) * COALESCE(cb.total_collection_billing, 0)
+                ELSE 0
+            END
+        ) AS outstanding_produk,
+
+        pb.jatuh_tempo,
+        pb.top_hari,
+
+        CASE
+            WHEN (
+                COALESCE(p.dpp, 0)
+                + COALESCE(p.ppn, 0)
+                - COALESCE(cb.total_collection_billing, 0)
+            ) <= 0
+            THEN 'PAID'
+            WHEN pb.jatuh_tempo < CURRENT_DATE
+            THEN 'OVERDUE'
+            WHEN pb.jatuh_tempo <= CURRENT_DATE + INTERVAL '7 days'
+            THEN 'DUE_SOON'
+            ELSE 'NOT_DUE'
+        END AS status_jto,
+
+        CASE
+            WHEN (
+                COALESCE(p.dpp, 0)
+                + COALESCE(p.ppn, 0)
+                - COALESCE(cb.total_collection_billing, 0)
+            ) <= 0
+            THEN 0
+            WHEN pb.jatuh_tempo IS NULL
+            THEN 0
+            ELSE GREATEST(
+                CURRENT_DATE - pb.jatuh_tempo,
+                0
+            )
+        END AS aging_hari
+
+    FROM filtered_penjualan dp
+
+    LEFT JOIN public.m_referensi mr
+        ON mr.kd_ref = dp.sales_office
+       AND mr.jns_ref = 'cabang_id'
+
+    LEFT JOIN public.m_principle mp
+        ON mp.principle = dp.principle
+
+    LEFT JOIN public.d_piutang p
+        ON p.no_billing = dp.billing_no
+
+    LEFT JOIN collection_billing cb
+        ON cb.no_billing = dp.billing_no
+
+    LEFT JOIN penjualan_billing pb
+        ON pb.billing_no = dp.billing_no
+)
+`;
+
+query.getSalesOpenInvoiceDashboard = DETAIL_PENJUALAN_CTE + `,
+-- 1. TOTAL PENJUALAN DARI DETAIL YANG LOLOS FILTER
 sales_summary AS (
     SELECT
-        COALESCE(SUM(dp.total_penjualan), 0) AS total_penjualan
-    FROM public.d_penjualan dp
-    INNER JOIN filtered_billing fb
-        ON fb.no_billing = dp.billing_no
+        COALESCE(SUM(total_penjualan), 0) AS total_penjualan
+    FROM detail_rows
 ),
 
--- 4. TOTAL PIUTANG DAN JUMLAH INVOICE
-piutang_summary AS (
+-- 2. RINGKASAN PER BILLING
+billing_summary AS (
     SELECT
-        COALESCE(
-            SUM(p.total_piutang),
-            0
-        ) AS total_piutang,
-        COUNT(*) AS jumlah_invoice
-    FROM filtered_piutang p
+        billing_no,
+        SUM(total_piutang_produk) AS total_piutang,
+        SUM(collection_produk) AS total_collection,
+        SUM(outstanding_produk) AS saldo_piutang
+    FROM detail_rows
+    GROUP BY billing_no
 ),
 
--- 5. PEMBAYARAN TERVERIFIKASI
--- MENGIKUTI summaryDataBayarFaktur
-verified_payment AS (
+-- 3. SUMMARY KESELURUHAN
+dashboard_summary AS (
     SELECT
-        BTRIM(COALESCE(dp.no_billing, '')) AS no_billing,
-        SUM(
-            COALESCE(dp.nominal_bayar, 0)
-        ) AS total_terverifikasi
-    FROM public.d_pembayaran dp
-    WHERE EXISTS (
-        SELECT 1
-        FROM public.d_status ds
-        WHERE ds.foreign_id = dp.pembayaran_id
-          AND ds.kegiatan = 'PENAGIHAN'
-          AND ds.kd_status = 'S'
-    )
-    GROUP BY
-        BTRIM(COALESCE(dp.no_billing, ''))
-),
-
--- 6. TOTAL COD
--- COD DIHITUNG SEBAGAI COLLECTION TERVERIFIKASI
-cod_payment AS (
-    SELECT
-        BTRIM(COALESCE(dc.no_billing, '')) AS no_billing,
-        SUM(
-            COALESCE(dc.nominal_billing, 0)
-        ) AS total_cod
-    FROM public.d_cod dc
-    GROUP BY
-        BTRIM(COALESCE(dc.no_billing, ''))
-),
-
--- 7. TOTAL COLLECTION PER BILLING
-collection_per_billing AS (
-    SELECT
-        fb.no_billing,
-        COALESCE(vp.total_terverifikasi, 0)
-        + COALESCE(cp.total_cod, 0) AS total_collection
-    FROM (
-        SELECT DISTINCT
-            BTRIM(COALESCE(no_billing, '')) AS no_billing
-        FROM filtered_piutang
-    ) fb
-    LEFT JOIN verified_payment vp
-        ON vp.no_billing = fb.no_billing
-    LEFT JOIN cod_payment cp
-        ON cp.no_billing = fb.no_billing
-),
-
--- 8. COLLECTION PER PIUTANG
--- SAMA DENGAN POLA LATERAL DI summaryDataBayarFaktur
-collection_per_piutang AS (
-    SELECT
-        p.piutang_id,
-        p.no_billing,
-        COALESCE(c.total_collection, 0) AS total_collection
-    FROM filtered_piutang p
-    LEFT JOIN collection_per_billing c
-        ON c.no_billing = BTRIM(COALESCE(p.no_billing, ''))
-),
-
--- 9. TOTAL COLLECTION
--- DIJUMLAHKAN PER piutang_id, BUKAN DISTINCT billing
-collection_summary AS (
-    SELECT
-        COALESCE(
-            SUM(c.total_collection),
-            0
-        ) AS total_collection
-    FROM collection_per_piutang c
-),
-
--- 10. JUMLAH INVOICE OUTSTANDING
-invoice_summary AS (
-    SELECT
+        COALESCE(SUM(total_piutang), 0) AS total_piutang,
+        COALESCE(SUM(total_collection), 0) AS total_collection,
+        COALESCE(SUM(saldo_piutang), 0) AS saldo_piutang,
+        COUNT(*) AS jumlah_invoice,
         COUNT(*) FILTER (
-            WHERE p.total_piutang >
-                COALESCE(c.total_collection, 0)
+            WHERE saldo_piutang > 0
         ) AS invoice_outstanding
-    FROM filtered_piutang p
-    LEFT JOIN collection_per_billing c
-        ON c.no_billing = BTRIM(COALESCE(p.no_billing, ''))
+    FROM billing_summary
 )
 
--- 11. HASIL AKHIR
+-- 4. HASIL AKHIR
 SELECT
     ss.total_penjualan,
-    ps.total_piutang,
-    cs.total_collection,
-
-    GREATEST(
-        ps.total_piutang - cs.total_collection,
-        0
-    ) AS saldo_piutang,
-
-    ps.jumlah_invoice,
-    COALESCE(ins.invoice_outstanding, 0) AS invoice_outstanding
-
+    ds.total_piutang,
+    ds.total_collection,
+    ds.saldo_piutang,
+    ds.jumlah_invoice,
+    ds.invoice_outstanding
 FROM sales_summary ss
-CROSS JOIN piutang_summary ps
-CROSS JOIN collection_summary cs
-CROSS JOIN invoice_summary ins
+CROSS JOIN dashboard_summary ds
 `;
+
 
 // =====================================================
 // 1. SUMMARY DASHBOARD
@@ -26399,347 +26735,474 @@ WHERE (
 ORDER BY label
 `;
 
-const DETAIL_PENJUALAN_CTE = `
-WITH
--- 1. FILTER TRANSAKSI PENJUALAN
-filtered_penjualan AS (
-    SELECT
-        dp.penjualan_id,
-        dp.billing_no,
-        dp.posting_date,
-        dp.sales_office,
-        dp.principle,
-        dp.material,
-        dp.text_material,
-        dp.bill_to_party,
-        dp.name_bill_to,
-        dp.desc_cust_grp3,
-        dp.total_penjualan,
-        dp.tax_amount,
-        dp.total_cogs
-    FROM public.d_penjualan dp
-    WHERE 1 = 1
-      AND (
-          :cabang_all = TRUE
-          OR dp.sales_office IN (:cabang)
-      )
-      AND (
-          :principal_all = TRUE
-          OR dp.principle IN (:principal)
-      )
-      AND (
-          :channel_all = TRUE
-          OR dp.desc_cust_grp3 IN (:channel)
-      )
-      AND (
-          :customer_all = TRUE
-          OR dp.bill_to_party IN (:customer)
-      )
-      AND (
-          :produk_all = TRUE
-          OR dp.material IN (:produk)
-      )
-      AND (
-          :tanggal_mulai IS NULL
-          OR dp.posting_date >= CAST(:tanggal_mulai AS DATE)
-      )
-      AND (
-          :tanggal_akhir IS NULL
-          OR dp.posting_date <
-              CAST(:tanggal_akhir AS DATE) + INTERVAL '1 day'
-      )
-),
--- 2. BILLING YANG LOLOS FILTER
-filtered_billing AS (
-    SELECT DISTINCT
-        billing_no
-    FROM filtered_penjualan
-    WHERE billing_no IS NOT NULL
-),
--- 3. PEMBAYARAN TERVERIFIKASI PER METODE
-pembayaran_terverifikasi AS (
-    SELECT
-        dp.no_billing,
-        COALESCE(
-            NULLIF(TRIM(dp.metode_pembayaran), ''),
-            'LAINNYA'
-        ) AS metode_pembayaran,
-        SUM(COALESCE(dp.nominal_bayar, 0)) AS nominal_collection
-    FROM public.d_pembayaran dp
-    INNER JOIN filtered_billing fb
-        ON fb.billing_no = dp.no_billing
-    WHERE EXISTS (
-        SELECT 1
-        FROM public.d_status ds
-        WHERE ds.foreign_id = dp.pembayaran_id
-          AND ds.kegiatan = 'PENAGIHAN'
-          AND UPPER(COALESCE(ds.kd_status, '')) = 'S'
-    )
-    GROUP BY
-        dp.no_billing,
-        COALESCE(
-            NULLIF(TRIM(dp.metode_pembayaran), ''),
-            'LAINNYA'
-        )
-),
--- 4. COLLECTION PER BILLING DAN METODE
-collection_per_metode AS (
-    SELECT
-        x.no_billing,
-        x.metode_pembayaran,
-        SUM(x.nominal_collection) AS nominal_collection
-    FROM (
-        SELECT
-            pv.no_billing,
-            pv.metode_pembayaran,
-            pv.nominal_collection
-        FROM pembayaran_terverifikasi pv
+// const DETAIL_PENJUALAN_CTE = `
+// WITH
+// -- 1. FILTER TRANSAKSI PENJUALAN
+// filtered_penjualan AS (
+//     SELECT
+//         dp.penjualan_id,
+//         dp.billing_no,
+//         dp.posting_date,
+//         dp.sales_office,
+//         dp.principle,
+//         dp.material,
+//         dp.text_material,
+//         dp.bill_to_party,
+//         dp.name_bill_to,
+//         dp.desc_cust_grp3,
+//         dp.total_penjualan,
+//         dp.tax_amount,
+//         dp.total_cogs
+//     FROM public.d_penjualan dp
+//     WHERE 1 = 1
+//       AND (
+//           :cabang_all = TRUE
+//           OR dp.sales_office IN (:cabang)
+//       )
+//       AND (
+//           :principal_all = TRUE
+//           OR dp.principle IN (:principal)
+//       )
+//       AND (
+//           :channel_all = TRUE
+//           OR dp.desc_cust_grp3 IN (:channel)
+//       )
+//       AND (
+//           :customer_all = TRUE
+//           OR dp.bill_to_party IN (:customer)
+//       )
+//       AND (
+//           :produk_all = TRUE
+//           OR dp.material IN (:produk)
+//       )
+//       AND (
+//           :tanggal_mulai IS NULL
+//           OR dp.posting_date >= CAST(:tanggal_mulai AS DATE)
+//       )
+//       AND (
+//           :tanggal_akhir IS NULL
+//           OR dp.posting_date <
+//               CAST(:tanggal_akhir AS DATE) + INTERVAL '1 day'
+//       )
+// ),
+// -- 2. BILLING YANG LOLOS FILTER
+// filtered_billing AS (
+//     SELECT DISTINCT
+//         billing_no
+//     FROM filtered_penjualan
+//     WHERE billing_no IS NOT NULL
+// ),
+// -- 3. PEMBAYARAN TERVERIFIKASI PER METODE
+// pembayaran_terverifikasi AS (
+//     SELECT
+//         dp.no_billing,
+//         COALESCE(
+//             NULLIF(TRIM(dp.metode_pembayaran), ''),
+//             'LAINNYA'
+//         ) AS metode_pembayaran,
+//         SUM(COALESCE(dp.nominal_bayar, 0)) AS nominal_collection
+//     FROM public.d_pembayaran dp
+//     INNER JOIN filtered_billing fb
+//         ON fb.billing_no = dp.no_billing
+//     WHERE EXISTS (
+//         SELECT 1
+//         FROM public.d_status ds
+//         WHERE ds.foreign_id = dp.pembayaran_id
+//           AND ds.kegiatan = 'PENAGIHAN'
+//           AND UPPER(COALESCE(ds.kd_status, '')) = 'S'
+//     )
+//     GROUP BY
+//         dp.no_billing,
+//         COALESCE(
+//             NULLIF(TRIM(dp.metode_pembayaran), ''),
+//             'LAINNYA'
+//         )
+// ),
+// -- 4. COLLECTION PER BILLING DAN METODE
+// collection_per_metode AS (
+//     SELECT
+//         x.no_billing,
+//         x.metode_pembayaran,
+//         SUM(x.nominal_collection) AS nominal_collection
+//     FROM (
+//         SELECT
+//             pv.no_billing,
+//             pv.metode_pembayaran,
+//             pv.nominal_collection
+//         FROM pembayaran_terverifikasi pv
 
-        UNION ALL
+//         UNION ALL
 
-        SELECT
-            dc.no_billing,
-            'COD' AS metode_pembayaran,
-            SUM(COALESCE(dc.nominal_billing, 0)) AS nominal_collection
-        FROM public.d_cod dc
-        INNER JOIN filtered_billing fb
-            ON fb.billing_no = dc.no_billing
-        GROUP BY dc.no_billing
-    ) x
-    GROUP BY
-        x.no_billing,
-        x.metode_pembayaran
-),
--- 5. TOTAL COLLECTION PER BILLING
-collection_billing AS (
-    SELECT
-        cp.no_billing,
-        SUM(cp.nominal_collection) AS total_collection_billing
-    FROM collection_per_metode cp
-    GROUP BY cp.no_billing
-),
--- 6. TOTAL PENJUALAN PER BILLING
--- Denominator tetap memakai SELURUH produk dalam billing,
--- bukan hanya produk yang lolos filter dashboard.
-penjualan_billing AS (
-    SELECT
-        pb.billing_no,
-        pb.total_penjualan_billing,
-        pb.total_penjualan_tax_billing,
-        pb.posting_date,
-        COALESCE(mt.top_hari, 0) AS top_hari,
-        CASE
-            WHEN pb.posting_date IS NOT NULL
-            THEN pb.posting_date + COALESCE(mt.top_hari, 0)
-            ELSE NULL
-        END AS jatuh_tempo
-    FROM (
-        SELECT
-            dp.billing_no,
-            SUM(COALESCE(dp.total_penjualan, 0)) AS total_penjualan_billing,
-            SUM(
-                COALESCE(dp.total_penjualan, 0)::NUMERIC
-                + COALESCE(dp.tax_amount, 0)::NUMERIC
-            ) AS total_penjualan_tax_billing,
-            MAX(dp.posting_date)::DATE AS posting_date,
-            MAX(dp.desc_cust_grp3) AS desc_cust_grp3
-        FROM public.d_penjualan dp
-        INNER JOIN filtered_billing fb
-            ON fb.billing_no = dp.billing_no
-        GROUP BY dp.billing_no
-    ) pb
-    LEFT JOIN LATERAL (
-        SELECT
-            MAX(
-                COALESCE(
-                    NULLIF(TRIM(mt.top::TEXT), '')::INTEGER,
-                    0
-                )
-            ) AS top_hari
-        FROM public.m_top mt
-        WHERE REPLACE(LOWER(mt.desc_cust_grp3), ' ', '') =
-              REPLACE(LOWER(pb.desc_cust_grp3), ' ', '')
-    ) mt ON TRUE
-),
--- 7. ALOKASI COLLECTION PER METODE KE PRODUK
-collection_metode_produk AS (
-    SELECT
-        dp.penjualan_id,
-        JSONB_AGG(
-            JSONB_BUILD_OBJECT(
-                'metode_pembayaran',
-                cp.metode_pembayaran,
-                'nominal_collection',
-                CASE
-                    WHEN COALESCE(pb.total_penjualan_tax_billing, 0) <> 0
-                    THEN
-                        (
-                            (
-                                COALESCE(dp.total_penjualan, 0)::NUMERIC
-                                + COALESCE(dp.tax_amount, 0)::NUMERIC
-                            )
-                            / NULLIF(
-                                pb.total_penjualan_tax_billing::NUMERIC,
-                                0
-                            )
-                        ) * cp.nominal_collection
-                    ELSE 0
-                END
-            )
-            ORDER BY cp.metode_pembayaran
-        ) AS collections_per_metode
-    FROM public.d_penjualan dp
-    INNER JOIN filtered_billing fb
-        ON fb.billing_no = dp.billing_no
-    INNER JOIN penjualan_billing pb
-        ON pb.billing_no = dp.billing_no
-    INNER JOIN collection_per_metode cp
-        ON cp.no_billing = dp.billing_no
-    GROUP BY dp.penjualan_id
-),
--- 8. DETAIL PIUTANG PER PRODUK
-detail_rows AS (
-    SELECT
-        dp.penjualan_id AS id,
-        dp.billing_no,
-        dp.posting_date::DATE AS tanggal,
+//         SELECT
+//             dc.no_billing,
+//             'COD' AS metode_pembayaran,
+//             SUM(COALESCE(dc.nominal_billing, 0)) AS nominal_collection
+//         FROM public.d_cod dc
+//         INNER JOIN filtered_billing fb
+//             ON fb.billing_no = dc.no_billing
+//         GROUP BY dc.no_billing
+//     ) x
+//     GROUP BY
+//         x.no_billing,
+//         x.metode_pembayaran
+// ),
+// -- 5. TOTAL COLLECTION PER BILLING
+// collection_billing AS (
+//     SELECT
+//         cp.no_billing,
+//         SUM(cp.nominal_collection) AS total_collection_billing
+//     FROM collection_per_metode cp
+//     GROUP BY cp.no_billing
+// ),
+// -- 6. TOTAL PENJUALAN PER BILLING
+// -- Denominator tetap memakai SELURUH produk dalam billing,
+// -- bukan hanya produk yang lolos filter dashboard.
+// penjualan_billing AS (
+//     SELECT
+//         pb.billing_no,
+//         pb.total_penjualan_billing,
+//         pb.total_penjualan_tax_billing,
+//         pb.posting_date,
+//         COALESCE(mt.top_hari, 0) AS top_hari,
+//         CASE
+//             WHEN pb.posting_date IS NOT NULL
+//             THEN pb.posting_date + COALESCE(mt.top_hari, 0)
+//             ELSE NULL
+//         END AS jatuh_tempo
+//     FROM (
+//         SELECT
+//             dp.billing_no,
+//             SUM(COALESCE(dp.total_penjualan, 0)) AS total_penjualan_billing,
+//             SUM(
+//                 COALESCE(dp.total_penjualan, 0)::NUMERIC
+//                 + COALESCE(dp.tax_amount, 0)::NUMERIC
+//             ) AS total_penjualan_tax_billing,
+//             MAX(dp.posting_date)::DATE AS posting_date,
+//             MAX(dp.desc_cust_grp3) AS desc_cust_grp3
+//         FROM public.d_penjualan dp
+//         INNER JOIN filtered_billing fb
+//             ON fb.billing_no = dp.billing_no
+//         GROUP BY dp.billing_no
+//     ) pb
+//     LEFT JOIN LATERAL (
+//         SELECT
+//             MAX(
+//                 COALESCE(
+//                     NULLIF(TRIM(mt.top::TEXT), '')::INTEGER,
+//                     0
+//                 )
+//             ) AS top_hari
+//         FROM public.m_top mt
+//         WHERE REPLACE(LOWER(mt.desc_cust_grp3), ' ', '') =
+//               REPLACE(LOWER(pb.desc_cust_grp3), ' ', '')
+//     ) mt ON TRUE
+// ),
+// -- 7. ALOKASI COLLECTION PER METODE KE PRODUK
+// collection_metode_produk AS (
+//     SELECT
+//         dp.penjualan_id,
+//         JSONB_AGG(
+//             JSONB_BUILD_OBJECT(
+//                 'metode_pembayaran',
+//                 cp.metode_pembayaran,
+//                 'nominal_collection',
+//                 CASE
+//                     WHEN COALESCE(pb.total_penjualan_tax_billing, 0) <> 0
+//                     THEN
+//                         (
+//                             (
+//                                 COALESCE(dp.total_penjualan, 0)::NUMERIC
+//                                 + COALESCE(dp.tax_amount, 0)::NUMERIC
+//                             )
+//                             / NULLIF(
+//                                 pb.total_penjualan_tax_billing::NUMERIC,
+//                                 0
+//                             )
+//                         ) * cp.nominal_collection
+//                     ELSE 0
+//                 END
+//             )
+//             ORDER BY cp.metode_pembayaran
+//         ) AS collections_per_metode
+//     FROM public.d_penjualan dp
+//     INNER JOIN filtered_billing fb
+//         ON fb.billing_no = dp.billing_no
+//     INNER JOIN penjualan_billing pb
+//         ON pb.billing_no = dp.billing_no
+//     INNER JOIN collection_per_metode cp
+//         ON cp.no_billing = dp.billing_no
+//     GROUP BY dp.penjualan_id
+// ),
+// -- 8. DETAIL PIUTANG PER PRODUK
+// detail_rows AS (
+//     SELECT
+//         dp.penjualan_id AS id,
+//         dp.billing_no,
+//         dp.posting_date::DATE AS tanggal,
 
-        dp.sales_office,
-        mr.ur_ref AS nama_cabang,
+//         dp.sales_office,
+//         mr.ur_ref AS nama_cabang,
 
-        dp.principle,
-        mp.nama_principle,
-        mp.nama_principle AS principal,
+//         dp.principle,
+//         mp.nama_principle,
+//         mp.nama_principle AS principal,
 
-        dp.material AS produk_id,
-        dp.text_material AS nama_produk,
+//         dp.material AS produk_id,
+//         dp.text_material AS nama_produk,
 
-        dp.bill_to_party AS customer_id,
-        dp.name_bill_to AS customer,
+//         dp.bill_to_party AS customer_id,
+//         dp.name_bill_to AS customer,
 
-        dp.desc_cust_grp3 AS channel,
+//         dp.desc_cust_grp3 AS channel,
 
-        COALESCE(dp.total_penjualan, 0) AS total_penjualan,
-        COALESCE(dp.tax_amount, 0) AS tax_amount,
-        COALESCE(dp.total_cogs, 0) AS total_cogs,
+//         COALESCE(dp.total_penjualan, 0) AS total_penjualan,
+//         COALESCE(dp.tax_amount, 0) AS tax_amount,
+//         COALESCE(dp.total_cogs, 0) AS total_cogs,
 
-        COALESCE(p.dpp, 0) + COALESCE(p.ppn, 0)
-            AS total_piutang_billing,
+//         COALESCE(p.dpp, 0) + COALESCE(p.ppn, 0)
+//             AS total_piutang_billing,
 
-        COALESCE(cb.total_collection_billing, 0)
-            AS total_collection_billing,
+//         COALESCE(cb.total_collection_billing, 0)
+//             AS total_collection_billing,
 
-                CASE
-            WHEN COALESCE(pb.total_penjualan_tax_billing, 0) <> 0
-            THEN
-                (
-                    (
-                        COALESCE(dp.total_penjualan, 0)::NUMERIC
-                        + COALESCE(dp.tax_amount, 0)::NUMERIC
-                    )
-                    / NULLIF(
-                        pb.total_penjualan_tax_billing::NUMERIC,
-                        0
-                    )
-                ) * COALESCE(cb.total_collection_billing, 0)
-            ELSE 0
-        END AS collection_produk,
+//                 CASE
+//             WHEN COALESCE(pb.total_penjualan_tax_billing, 0) <> 0
+//             THEN
+//                 (
+//                     (
+//                         COALESCE(dp.total_penjualan, 0)::NUMERIC
+//                         + COALESCE(dp.tax_amount, 0)::NUMERIC
+//                     )
+//                     / NULLIF(
+//                         pb.total_penjualan_tax_billing::NUMERIC,
+//                         0
+//                     )
+//                 ) * COALESCE(cb.total_collection_billing, 0)
+//             ELSE 0
+//         END AS collection_produk,
 
-        COALESCE(
-            cmp.collections_per_metode,
-            '[]'::JSONB
-        ) AS collections_per_metode,
+//         COALESCE(
+//             cmp.collections_per_metode,
+//             '[]'::JSONB
+//         ) AS collections_per_metode,
 
-                (
-            CASE
-                WHEN COALESCE(pb.total_penjualan_tax_billing, 0) <> 0
-                THEN
-                    (
-                        COALESCE(p.dpp, 0) + COALESCE(p.ppn, 0)
-                    ) * (
-                        (
-                            COALESCE(dp.total_penjualan, 0)::NUMERIC
-                            + COALESCE(dp.tax_amount, 0)::NUMERIC
-                        )
-                        / NULLIF(
-                            pb.total_penjualan_tax_billing::NUMERIC,
-                            0
-                        )
-                    )
-                ELSE 0
-            END
-            -
-            CASE
-                WHEN COALESCE(pb.total_penjualan_tax_billing, 0) <> 0
-                THEN
-                    (
-                        (
-                            COALESCE(dp.total_penjualan, 0)::NUMERIC
-                            + COALESCE(dp.tax_amount, 0)::NUMERIC
-                        )
-                        / NULLIF(
-                            pb.total_penjualan_tax_billing::NUMERIC,
-                            0
-                        )
-                    ) * COALESCE(cb.total_collection_billing, 0)
-                ELSE 0
-            END
-        ) AS outstanding_produk,
+//                 (
+//             CASE
+//                 WHEN COALESCE(pb.total_penjualan_tax_billing, 0) <> 0
+//                 THEN
+//                     (
+//                         COALESCE(p.dpp, 0) + COALESCE(p.ppn, 0)
+//                     ) * (
+//                         (
+//                             COALESCE(dp.total_penjualan, 0)::NUMERIC
+//                             + COALESCE(dp.tax_amount, 0)::NUMERIC
+//                         )
+//                         / NULLIF(
+//                             pb.total_penjualan_tax_billing::NUMERIC,
+//                             0
+//                         )
+//                     )
+//                 ELSE 0
+//             END
+//             -
+//             CASE
+//                 WHEN COALESCE(pb.total_penjualan_tax_billing, 0) <> 0
+//                 THEN
+//                     (
+//                         (
+//                             COALESCE(dp.total_penjualan, 0)::NUMERIC
+//                             + COALESCE(dp.tax_amount, 0)::NUMERIC
+//                         )
+//                         / NULLIF(
+//                             pb.total_penjualan_tax_billing::NUMERIC,
+//                             0
+//                         )
+//                     ) * COALESCE(cb.total_collection_billing, 0)
+//                 ELSE 0
+//             END
+//         ) AS outstanding_produk,
 
-        pb.jatuh_tempo,
-        pb.top_hari,
+//         pb.jatuh_tempo,
+//         pb.top_hari,
 
-        CASE
-            WHEN (
-                COALESCE(p.dpp, 0)
-                + COALESCE(p.ppn, 0)
-                - COALESCE(cb.total_collection_billing, 0)
-            ) <= 0
-            THEN 'PAID'
-            WHEN pb.jatuh_tempo < CURRENT_DATE
-            THEN 'OVERDUE'
-            WHEN pb.jatuh_tempo <= CURRENT_DATE + INTERVAL '7 days'
-            THEN 'DUE_SOON'
-            ELSE 'NOT_DUE'
-        END AS status_jto,
+//         CASE
+//             WHEN (
+//                 COALESCE(p.dpp, 0)
+//                 + COALESCE(p.ppn, 0)
+//                 - COALESCE(cb.total_collection_billing, 0)
+//             ) <= 0
+//             THEN 'PAID'
+//             WHEN pb.jatuh_tempo < CURRENT_DATE
+//             THEN 'OVERDUE'
+//             WHEN pb.jatuh_tempo <= CURRENT_DATE + INTERVAL '7 days'
+//             THEN 'DUE_SOON'
+//             ELSE 'NOT_DUE'
+//         END AS status_jto,
 
-        CASE
-            WHEN (
-                COALESCE(p.dpp, 0)
-                + COALESCE(p.ppn, 0)
-                - COALESCE(cb.total_collection_billing, 0)
-            ) <= 0
-            THEN 0
-            WHEN pb.jatuh_tempo IS NULL
-            THEN 0
-            ELSE GREATEST(
-                CURRENT_DATE - pb.jatuh_tempo,
-                0
-            )
-        END AS aging_hari
+//         CASE
+//             WHEN (
+//                 COALESCE(p.dpp, 0)
+//                 + COALESCE(p.ppn, 0)
+//                 - COALESCE(cb.total_collection_billing, 0)
+//             ) <= 0
+//             THEN 0
+//             WHEN pb.jatuh_tempo IS NULL
+//             THEN 0
+//             ELSE GREATEST(
+//                 CURRENT_DATE - pb.jatuh_tempo,
+//                 0
+//             )
+//         END AS aging_hari
 
-    FROM filtered_penjualan dp
+//     FROM filtered_penjualan dp
 
-    LEFT JOIN public.m_referensi mr
-        ON mr.kd_ref = dp.sales_office
-       AND mr.jns_ref = 'cabang_id'
+//     LEFT JOIN public.m_referensi mr
+//         ON mr.kd_ref = dp.sales_office
+//        AND mr.jns_ref = 'cabang_id'
 
-    LEFT JOIN public.m_principle mp
-        ON mp.principle = dp.principle
+//     LEFT JOIN public.m_principle mp
+//         ON mp.principle = dp.principle
 
-    LEFT JOIN public.d_piutang p
-        ON p.no_billing = dp.billing_no
+//     LEFT JOIN public.d_piutang p
+//         ON p.no_billing = dp.billing_no
 
-    LEFT JOIN collection_billing cb
-        ON cb.no_billing = dp.billing_no
+//     LEFT JOIN collection_billing cb
+//         ON cb.no_billing = dp.billing_no
 
-    LEFT JOIN penjualan_billing pb
-        ON pb.billing_no = dp.billing_no
+//     LEFT JOIN penjualan_billing pb
+//         ON pb.billing_no = dp.billing_no
 
-    LEFT JOIN collection_metode_produk cmp
-        ON cmp.penjualan_id = dp.penjualan_id
-)
-`;
+//     LEFT JOIN collection_metode_produk cmp
+//         ON cmp.penjualan_id = dp.penjualan_id
+// )
+// `;
+
+// query.getDetailPiutangDashboard = DETAIL_PENJUALAN_CTE + `
+// SELECT
+//     id,
+//     billing_no,
+//     tanggal,
+//     sales_office,
+//     nama_cabang,
+//     principle,
+//     nama_principle,
+//     nama_principle AS principal,
+//     produk_id,
+//     nama_produk,
+//     customer_id,
+//     customer,
+//     channel,
+//     total_penjualan,
+//     total_cogs,
+//     total_piutang_billing AS total_piutang,
+//     collection_produk AS total_collection,
+//     outstanding_produk AS outstanding,
+//     collections_per_metode,
+//     jatuh_tempo,
+//     top_hari,
+//     status_jto,
+//     aging_hari,
+//     CASE
+//         WHEN aging_hari BETWEEN 0 AND 30
+//         THEN outstanding_produk
+//         ELSE 0
+//     END AS aging_0,
+//     CASE
+//         WHEN aging_hari BETWEEN 31 AND 45
+//         THEN outstanding_produk
+//         ELSE 0
+//     END AS aging_1,
+//     CASE
+//         WHEN aging_hari BETWEEN 46 AND 60
+//         THEN outstanding_produk
+//         ELSE 0
+//     END AS aging_2,
+//     CASE
+//         WHEN aging_hari BETWEEN 61 AND 90
+//         THEN outstanding_produk
+//         ELSE 0
+//     END AS aging_3,
+//     CASE
+//         WHEN aging_hari BETWEEN 91 AND 180
+//         THEN outstanding_produk
+//         ELSE 0
+//     END AS aging_4,
+//     CASE
+//         WHEN aging_hari BETWEEN 181 AND 360
+//         THEN outstanding_produk
+//         ELSE 0
+//     END AS aging_5,
+//     CASE
+//         WHEN aging_hari > 360
+//         THEN outstanding_produk
+//         ELSE 0
+//     END AS aging_6
+// FROM detail_rows
+// ORDER BY
+//     tanggal DESC NULLS LAST,
+//     billing_no DESC NULLS LAST,
+//     id DESC
+// LIMIT :limit
+// OFFSET :offset
+// `;
+
+// query.countDetailPiutangDashboard = DETAIL_PENJUALAN_CTE + `
+// SELECT
+//     COUNT(*)::INTEGER AS total_data
+// FROM detail_rows
+// `;
+
+// query.getSummaryDetailPiutangDashboard = DETAIL_PENJUALAN_CTE + `
+// SELECT
+//     COALESCE(
+//         SUM(outstanding_produk)
+//         FILTER (WHERE aging_hari BETWEEN 0 AND 30),
+//         0
+//     ) AS aging_0,
+
+//     COALESCE(
+//         SUM(outstanding_produk)
+//         FILTER (WHERE aging_hari BETWEEN 31 AND 45),
+//         0
+//     ) AS aging_1,
+
+//     COALESCE(
+//         SUM(outstanding_produk)
+//         FILTER (WHERE aging_hari BETWEEN 46 AND 60),
+//         0
+//     ) AS aging_2,
+
+//     COALESCE(
+//         SUM(outstanding_produk)
+//         FILTER (WHERE aging_hari BETWEEN 61 AND 90),
+//         0
+//     ) AS aging_3,
+
+//     COALESCE(
+//         SUM(outstanding_produk)
+//         FILTER (WHERE aging_hari BETWEEN 91 AND 180),
+//         0
+//     ) AS aging_4,
+
+//     COALESCE(
+//         SUM(outstanding_produk)
+//         FILTER (WHERE aging_hari BETWEEN 181 AND 360),
+//         0
+//     ) AS aging_5,
+
+//     COALESCE(
+//         SUM(outstanding_produk)
+//         FILTER (WHERE aging_hari > 360),
+//         0
+//     ) AS aging_6,
+
+//     COALESCE(
+//         SUM(outstanding_produk),
+//         0
+//     ) AS total_outstanding
+
+// FROM detail_rows
+// `;
 
 query.getDetailPiutangDashboard = DETAIL_PENJUALAN_CTE + `
 SELECT
@@ -26758,10 +27221,9 @@ SELECT
     channel,
     total_penjualan,
     total_cogs,
-    total_piutang_billing AS total_piutang,
+    total_piutang_produk AS total_piutang,
     collection_produk AS total_collection,
-    outstanding_produk AS outstanding,
-    collections_per_metode,
+    outstanding_produk AS saldo_piutang,
     jatuh_tempo,
     top_hari,
     status_jto,

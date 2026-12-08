@@ -15954,7 +15954,14 @@ exports.getSaldoAkhirJatuhTempoDashboard = async (params) => {
             principles.length &&
             !principles.some((item) => item.toUpperCase() === 'ALL')
         ) {
-            condition += ` AND p.principle IN (:principles)`;
+            condition += `
+        AND EXISTS (
+            SELECT 1
+            FROM public.d_penjualan dp
+            WHERE dp.billing_no = p.no_billing
+              AND dp.principle IN (:principles)
+        )
+    `;
             bind.principles = principles;
         }
 
@@ -16209,7 +16216,14 @@ exports.getAgingPiutangDashboard = async (params) => {
             principals.length &&
             !principals.some((item) => item.toUpperCase() === 'ALL')
         ) {
-            condition += ` AND p.principle IN (:principals)`;
+            condition += `
+                AND EXISTS (
+                    SELECT 1
+                    FROM public.d_penjualan dp
+                    WHERE dp.billing_no = p.no_billing
+                    AND dp.principle IN (:principals)
+                )
+            `;
             bind.principals = principals;
         }
 
