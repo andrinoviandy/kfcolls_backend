@@ -2382,6 +2382,326 @@ exports.getDataMasterTarget = async (params = {}) => {
     }
 };
 
+// exports.getDataPiutang = async (params) => {
+//     try {
+//         const normalizeFilterValues = (value) => {
+//             const values = Array.isArray(value) ? value : [value];
+
+//             return values
+//                 .filter((item) => item !== undefined && item !== null)
+//                 .map((item) => String(item).trim())
+//                 .filter(Boolean);
+//         };
+
+//         const page = Math.max(
+//             1,
+//             Math.trunc(Number(params?.page) || 1)
+//         );
+
+//         const limit = Math.max(
+//             1,
+//             Math.trunc(Number(params?.limit) || 10)
+//         );
+
+//         const keyword = String(params?.keyword || '').trim();
+
+//         // SALES OFFICE
+//         const salesOffices = normalizeFilterValues(
+//             params?.sales_office ?? params?.['sales_office[]']
+//         );
+
+//         // CUSTOMER
+//         const customers = normalizeFilterValues(
+//             params?.customer ?? params?.['customer[]']
+//         );
+
+//         // STATUS
+//         const status = String(params?.status || 'ALL').trim();
+
+//         // POSTING STATUS
+//         const postingStatus = String(
+//             params?.posting_status || 'ALL'
+//         ).trim();
+
+//         // CUSTOMER GROUP
+//         const customerGroups = normalizeFilterValues(
+//             params?.customer_group ?? params?.['customer_group[]']
+//         );
+
+//         // PRINCIPLE
+//         const principles = normalizeFilterValues(
+//             params?.principle ?? params?.['principle[]']
+//         );
+
+//         // START DATE
+//         const startDate = String(params?.start_date || '').trim();
+
+//         // END DATE
+//         const endDate = String(params?.end_date || '').trim();
+
+//         let condition = '';
+
+//         // BIND FILTER
+//         const bind = {};
+
+//         // KEYWORD
+//         if (keyword) {
+//             condition += `
+//                 AND (
+//                     p.no_faktur ILIKE :keyword
+//                     OR p.no_billing ILIKE :keyword
+//                     OR p.customer ILIKE :keyword
+//                     OR p.sales ILIKE :keyword
+//                     OR p.cabang ILIKE :keyword
+//                     OR p.posting_date::text ILIKE :keyword
+//                     OR p.jatuh_tempo::text ILIKE :keyword
+//                     OR p.dpp::text ILIKE :keyword
+//                     OR p.ppn::text ILIKE :keyword
+//                     OR p.pph::text ILIKE :keyword
+//                     OR p.aging::text ILIKE :keyword
+//                     OR p.status_piutang ILIKE :keyword
+//                     OR p.created_by ILIKE :keyword
+//                     OR p.created_at::text ILIKE :keyword
+//                     OR p.updated_by ILIKE :keyword
+//                     OR p.updated_at::text ILIKE :keyword
+
+//                     OR EXISTS (
+//                         SELECT 1
+//                         FROM public.m_customer mc_keyword
+//                         WHERE mc_keyword.kode_customer = p.customer
+//                           AND mc_keyword.name ILIKE :keyword
+//                     )
+
+//                     OR EXISTS (
+//                         SELECT 1
+//                         FROM public.m_referensi mr_keyword
+//                         WHERE mr_keyword.kd_ref = p.cabang
+//                           AND mr_keyword.jns_ref = 'cabang_id'
+//                           AND mr_keyword.ur_ref ILIKE :keyword
+//                     )
+
+//                     OR EXISTS (
+//                         SELECT 1
+//                         FROM public.m_principle mp_keyword
+//                         LEFT JOIN public.d_penjualan dd
+//                             ON dd.principle = mp_keyword.principle
+//                         JOIN public.d_piutang dpp
+//                             ON dpp.no_billing = dd.billing_no
+//                         WHERE dpp.piutang_id = p.piutang_id
+//                           AND mp_keyword.nama_principle ILIKE :keyword
+//                     )
+//                 )
+//             `;
+
+//             bind.keyword = `%${keyword}%`;
+//         }
+
+//         // FILTER SALES OFFICE
+//         if (
+//             salesOffices.length &&
+//             !salesOffices.some(
+//                 (item) => item.toUpperCase() === 'ALL'
+//             )
+//         ) {
+//             condition += `
+//                 AND p.cabang IN (:sales_offices)
+//             `;
+
+//             bind.sales_offices = salesOffices;
+//         }
+
+//         // FILTER CUSTOMER
+//         if (
+//             customers.length &&
+//             !customers.some(
+//                 (item) => item.toUpperCase() === 'ALL'
+//             )
+//         ) {
+//             condition += `
+//                 AND p.customer IN (:customers)
+//             `;
+
+//             bind.customers = customers;
+//         }
+
+//         // FILTER STATUS PIUTANG
+//         if (status && status.toUpperCase() !== 'ALL') {
+//             condition += `
+//                 AND UPPER(p.status_piutang) = UPPER(:status)
+//             `;
+
+//             bind.status = status;
+//         }
+
+//         // FILTER POSTING STATUS
+//         if (
+//             postingStatus &&
+//             postingStatus.toUpperCase() !== 'ALL'
+//         ) {
+//             condition += `
+//                 AND p.posting_status = :posting_status
+//             `;
+
+//             bind.posting_status = postingStatus;
+//         }
+
+//         // FILTER CUSTOMER GROUP
+//         if (
+//             customerGroups.length &&
+//             !customerGroups.some(
+//                 (item) => item.toUpperCase() === 'ALL'
+//             )
+//         ) {
+//             condition += `
+//                 AND EXISTS (
+//                     SELECT 1
+//                     FROM public.m_top mt
+//                     LEFT JOIN public.m_referensi mr
+//                         ON mr.ur_ref = mt.lini
+//                        AND mr.jns_ref = 'channel_id'
+//                     WHERE mt.desc_cust_grp3 = p.desc_cust_grp3
+//                       AND mr.kd_ref IN (:customer_groups)
+//                 )
+//             `;
+
+//             bind.customer_groups = customerGroups;
+//         }
+
+//         // FILTER PRINCIPLE
+//         if (
+//             principles.length &&
+//             !principles.some(
+//                 (item) => item.toUpperCase() === 'ALL'
+//             )
+//         ) {
+//             condition += `
+//                 AND EXISTS (
+//                     SELECT 1
+//                     FROM public.m_principle mp_keyword
+//                     LEFT JOIN public.d_penjualan dd
+//                         ON dd.principle = mp_keyword.principle
+//                     JOIN public.d_piutang dpp
+//                         ON dpp.no_billing = dd.billing_no
+//                     WHERE dpp.piutang_id = p.piutang_id
+//                       AND mp_keyword.principle IN (:principles)
+//                 )
+//             `;
+
+//             bind.principles = principles;
+//         }
+
+//         // FILTER START DATE
+//         if (startDate) {
+//             condition += `
+//                 AND p.posting_date >= :start_date
+//             `;
+
+//             bind.start_date = startDate;
+//         }
+
+//         // FILTER END DATE
+//         if (endDate) {
+//             condition += `
+//                 AND p.posting_date <= :end_date
+//             `;
+
+//             bind.end_date = endDate;
+//         }
+
+//         // =====================================================
+//         // 1. GET LIST DATA
+//         // =====================================================
+
+//         const LIST_QUERY = query.getDataPiutang.replace(
+//             /:condition/g,
+//             condition
+//         );
+
+//         // Pagination hanya untuk query list
+//         const listBind = {
+//             ...bind,
+//             page,
+//             limit
+//         };
+
+//         const listData = await db.query(LIST_QUERY, {
+//             replacements: listBind,
+//             type: db.QueryTypes.SELECT
+//         });
+
+//         // =====================================================
+//         // 2. GET TOTAL DATA
+//         // =====================================================
+
+//         const COUNT_QUERY = query.countDataPiutang.replace(
+//             /:condition/g,
+//             condition
+//         );
+
+//         const countData = await db.query(COUNT_QUERY, {
+//             replacements: bind,
+//             type: db.QueryTypes.SELECT
+//         });
+
+//         const totalData = Number(
+//             countData?.[0]?.total || 0
+//         );
+
+//         const totalHalaman = Math.ceil(
+//             totalData / limit
+//         );
+
+//         // =====================================================
+//         // 3. GET SUMMARY
+//         // =====================================================
+
+//         const SUMMARY_QUERY = query.summaryDataPiutang.replace(
+//             /:condition/g,
+//             condition
+//         );
+
+//         const summaryResult = await db.query(SUMMARY_QUERY, {
+//             replacements: bind,
+//             type: db.QueryTypes.SELECT
+//         });
+
+//         const summary = summaryResult?.[0] || {
+//             total_piutang: 0,
+//             sudah_dibayar: 0,
+//             outstanding: 0,
+//             outstanding_count: 0,
+//             belum_lunas_count: 0,
+//             lunas_count: 0,
+//             akan_jatuh_tempo_amount: 0,
+//             akan_jatuh_tempo_count: 0,
+//             sudah_jatuh_tempo_amount: 0,
+//             sudah_jatuh_tempo_count: 0,
+//             total_data: 0
+//         };
+
+//         // =====================================================
+//         // RETURN
+//         // =====================================================
+
+//         return {
+//             total_data: totalData,
+//             total_halaman: totalHalaman,
+//             limit,
+//             page,
+//             list_data: listData,
+//             summary
+//         };
+
+//     } catch (error) {
+//         console.error(
+//             'ERROR SERVICE GET DATA PIUTANG:',
+//             error
+//         );
+
+//         throw error;
+//     }
+// };
+
 
 exports.getDataPiutang = async (params) => {
     try {
@@ -2394,55 +2714,42 @@ exports.getDataPiutang = async (params) => {
                 .filter(Boolean);
         };
 
-        const page = Math.max(
-            1,
-            Math.trunc(Number(params?.page) || 1)
-        );
-
-        const limit = Math.max(
-            1,
-            Math.trunc(Number(params?.limit) || 10)
-        );
-
+        const page = Math.max(1, Math.trunc(Number(params?.page) || 1));
+        const limit = Math.max(1, Math.trunc(Number(params?.limit) || 10));
         const keyword = String(params?.keyword || '').trim();
 
-        // SALES OFFICE
         const salesOffices = normalizeFilterValues(
             params?.sales_office ?? params?.['sales_office[]']
         );
 
-        // CUSTOMER
         const customers = normalizeFilterValues(
             params?.customer ?? params?.['customer[]']
         );
 
-        // STATUS
         const status = String(params?.status || 'ALL').trim();
 
-        // POSTING STATUS
         const postingStatus = String(
             params?.posting_status || 'ALL'
         ).trim();
 
-        // CUSTOMER GROUP
         const customerGroups = normalizeFilterValues(
             params?.customer_group ?? params?.['customer_group[]']
         );
 
-        // PRINCIPLE
         const principles = normalizeFilterValues(
             params?.principle ?? params?.['principle[]']
         );
 
-        // START DATE
-        const startDate = String(params?.start_date || '').trim();
+        const hasPrincipleFilter =
+            principles.length > 0 &&
+            !principles.some(
+                (item) => item.toUpperCase() === 'ALL'
+            );
 
-        // END DATE
+        const startDate = String(params?.start_date || '').trim();
         const endDate = String(params?.end_date || '').trim();
 
         let condition = '';
-
-        // BIND FILTER
         const bind = {};
 
         // KEYWORD
@@ -2484,11 +2791,9 @@ exports.getDataPiutang = async (params) => {
                     OR EXISTS (
                         SELECT 1
                         FROM public.m_principle mp_keyword
-                        LEFT JOIN public.d_penjualan dd
+                        INNER JOIN public.d_penjualan dd
                             ON dd.principle = mp_keyword.principle
-                        JOIN public.d_piutang dpp
-                            ON dpp.no_billing = dd.billing_no
-                        WHERE dpp.piutang_id = p.piutang_id
+                        WHERE dd.billing_no = p.no_billing
                           AND mp_keyword.nama_principle ILIKE :keyword
                     )
                 )
@@ -2504,10 +2809,7 @@ exports.getDataPiutang = async (params) => {
                 (item) => item.toUpperCase() === 'ALL'
             )
         ) {
-            condition += `
-                AND p.cabang IN (:sales_offices)
-            `;
-
+            condition += ` AND p.cabang IN (:sales_offices) `;
             bind.sales_offices = salesOffices;
         }
 
@@ -2518,19 +2820,15 @@ exports.getDataPiutang = async (params) => {
                 (item) => item.toUpperCase() === 'ALL'
             )
         ) {
-            condition += `
-                AND p.customer IN (:customers)
-            `;
-
+            condition += ` AND p.customer IN (:customers) `;
             bind.customers = customers;
         }
 
-        // FILTER STATUS PIUTANG
+        // FILTER STATUS
         if (status && status.toUpperCase() !== 'ALL') {
             condition += `
                 AND UPPER(p.status_piutang) = UPPER(:status)
             `;
-
             bind.status = status;
         }
 
@@ -2542,7 +2840,6 @@ exports.getDataPiutang = async (params) => {
             condition += `
                 AND p.posting_status = :posting_status
             `;
-
             bind.posting_status = postingStatus;
         }
 
@@ -2568,23 +2865,14 @@ exports.getDataPiutang = async (params) => {
             bind.customer_groups = customerGroups;
         }
 
-        // FILTER PRINCIPLE
-        if (
-            principles.length &&
-            !principles.some(
-                (item) => item.toUpperCase() === 'ALL'
-            )
-        ) {
+        // FILTER PRINCIPAL
+        if (hasPrincipleFilter) {
             condition += `
                 AND EXISTS (
                     SELECT 1
-                    FROM public.m_principle mp_keyword
-                    LEFT JOIN public.d_penjualan dd
-                        ON dd.principle = mp_keyword.principle
-                    JOIN public.d_piutang dpp
-                        ON dpp.no_billing = dd.billing_no
-                    WHERE dpp.piutang_id = p.piutang_id
-                      AND mp_keyword.principle IN (:principles)
+                    FROM public.d_penjualan dp_filter
+                    WHERE dp_filter.billing_no = p.no_billing
+                      AND dp_filter.principle IN (:principles)
                 )
             `;
 
@@ -2596,7 +2884,6 @@ exports.getDataPiutang = async (params) => {
             condition += `
                 AND p.posting_date >= :start_date
             `;
-
             bind.start_date = startDate;
         }
 
@@ -2605,28 +2892,32 @@ exports.getDataPiutang = async (params) => {
             condition += `
                 AND p.posting_date <= :end_date
             `;
-
             bind.end_date = endDate;
         }
+
+        // PRINCIPAL CONDITION UNTUK ALOKASI
+        const principalCondition = hasPrincipleFilter
+            ? `AND ps.principle IN (:principles)`
+            : '';
 
         // =====================================================
         // 1. GET LIST DATA
         // =====================================================
 
-        const LIST_QUERY = query.getDataPiutang.replace(
-            /:condition/g,
-            condition
-        );
-
-        // Pagination hanya untuk query list
-        const listBind = {
-            ...bind,
-            page,
-            limit
-        };
+        const LIST_QUERY = query.getDataPiutang
+            .replace(/:condition/g, condition)
+            .replace(
+                /:principal_condition/g,
+                principalCondition
+            );
 
         const listData = await db.query(LIST_QUERY, {
-            replacements: listBind,
+            replacements: {
+                ...bind,
+                has_principle_filter: hasPrincipleFilter,
+                page,
+                limit
+            },
             type: db.QueryTypes.SELECT
         });
 
@@ -2656,13 +2947,18 @@ exports.getDataPiutang = async (params) => {
         // 3. GET SUMMARY
         // =====================================================
 
-        const SUMMARY_QUERY = query.summaryDataPiutang.replace(
-            /:condition/g,
-            condition
-        );
+        const SUMMARY_QUERY = query.summaryDataPiutang
+            .replace(/:condition/g, condition)
+            .replace(
+                /:principal_condition/g,
+                principalCondition
+            );
 
         const summaryResult = await db.query(SUMMARY_QUERY, {
-            replacements: bind,
+            replacements: {
+                ...bind,
+                has_principle_filter: hasPrincipleFilter
+            },
             type: db.QueryTypes.SELECT
         });
 
@@ -2670,19 +2966,14 @@ exports.getDataPiutang = async (params) => {
             total_piutang: 0,
             sudah_dibayar: 0,
             outstanding: 0,
-            outstanding_count: 0,
-            belum_lunas_count: 0,
-            lunas_count: 0,
-            akan_jatuh_tempo_amount: 0,
-            akan_jatuh_tempo_count: 0,
-            sudah_jatuh_tempo_amount: 0,
-            sudah_jatuh_tempo_count: 0,
-            total_data: 0
+            not_due_amount: 0,
+            due_soon_amount: 0,
+            overdue_amount: 0,
+            paid: 0,
+            not_due: 0,
+            due_soon: 0,
+            overdue: 0
         };
-
-        // =====================================================
-        // RETURN
-        // =====================================================
 
         return {
             total_data: totalData,
@@ -2702,8 +2993,6 @@ exports.getDataPiutang = async (params) => {
         throw error;
     }
 };
-
-
 
 exports.getDataKreasiFaktur = async (params = {}) => {
     try {
@@ -15886,6 +16175,152 @@ exports.getProdukDashboard = async (params) => {
 //     }
 // };
 
+// exports.getSaldoAkhirJatuhTempoDashboard = async (params) => {
+//     try {
+//         const normalizeFilterValues = (value) => {
+//             const values = Array.isArray(value) ? value : [value];
+
+//             return values
+//                 .filter((item) => item !== undefined && item !== null)
+//                 .flatMap((item) => String(item).split(','))
+//                 .map((item) => item.trim())
+//                 .filter(Boolean);
+//         };
+
+//         const cabang = normalizeFilterValues(
+//             params?.cabang ?? params?.['cabang[]']
+//         );
+
+//         const principles = normalizeFilterValues(
+//             params?.principal ??
+//             params?.principal_id ??
+//             params?.['principal[]'] ??
+//             params?.['principal_id[]']
+//         );
+
+//         const channels = normalizeFilterValues(
+//             params?.channel ?? params?.['channel[]']
+//         );
+
+//         const customers = normalizeFilterValues(
+//             params?.customer ?? params?.['customer[]']
+//         );
+
+//         const tanggalMulai = String(params?.tanggal_mulai || '').trim();
+//         const tanggalAkhir = String(params?.tanggal_akhir || '').trim();
+
+//         let condition = '';
+//         const bind = {};
+
+//         if (
+//             cabang.length &&
+//             !cabang.some((item) => item.toUpperCase() === 'ALL')
+//         ) {
+//             if (
+//                 ['02', '03', '04'].includes(
+//                     String(params?.dataUser?.role_id || '')
+//                 )
+//             ) {
+//                 condition += ` AND p.cabang = '${params?.dataUser?.cabang_id}'`;
+//                 bind.cabang = cabang;
+//             } else {
+//                 condition += ` AND p.cabang IN (:cabang)`;
+//                 bind.cabang = cabang;
+//             }
+//         }
+
+//         if (
+//             ['02', '03', '04'].includes(
+//                 String(params?.dataUser?.role_id || '')
+//             ) && cabang.length === 0
+//         ) {
+//             condition += ` AND p.cabang = '${params?.dataUser?.cabang_id}'`;
+//             bind.cabang = cabang;
+//         }
+
+//         if (
+//             principles.length &&
+//             !principles.some((item) => item.toUpperCase() === 'ALL')
+//         ) {
+//             condition += `
+//         AND EXISTS (
+//             SELECT 1
+//             FROM public.d_penjualan dp
+//             WHERE dp.billing_no = p.no_billing
+//               AND dp.principle IN (:principles)
+//         )
+//     `;
+//             bind.principles = principles;
+//         }
+
+//         if (
+//             channels.length &&
+//             !channels.some((item) => item.toUpperCase() === 'ALL')
+//         ) {
+//             condition += ` AND p.channel_id IN (:channels)`;
+//             bind.channels = channels;
+//         }
+
+//         if (
+//             customers.length &&
+//             !customers.some((item) => item.toUpperCase() === 'ALL')
+//         ) {
+//             condition += ` AND p.customer IN (:customers)`;
+//             bind.customers = customers;
+//         }
+
+//         if (tanggalMulai) {
+//             condition += ` AND p.posting_date >= CAST(:tanggal_mulai AS DATE)`;
+//             bind.tanggal_mulai = tanggalMulai;
+//         }
+
+//         if (tanggalAkhir) {
+//             condition += `
+//                 AND p.posting_date < (
+//                     CAST(:tanggal_akhir AS DATE) + INTERVAL '1 day'
+//                 )
+//             `;
+//             bind.tanggal_akhir = tanggalAkhir;
+//         }
+
+//         const SQL_QUERY =
+//             query.getSaldoAkhirJatuhTempoDashboard.replace(
+//                 /:condition/g,
+//                 condition
+//             );
+
+//         const result = await db.query(SQL_QUERY, {
+//             replacements: bind,
+//             type: db.QueryTypes.SELECT
+//         });
+
+//         const categories = [
+//             'Belum JTO',
+//             'Segera JTO',
+//             'Sudah JTO'
+//         ];
+
+//         const resultMap = new Map(
+//             result.map((item) => [
+//                 String(item.name).trim().toUpperCase(),
+//                 Number(item.value) || 0
+//             ])
+//         );
+
+//         return categories.map((name) => ({
+//             name,
+//             value: resultMap.get(name.toUpperCase()) || 0
+//         }));
+
+//     } catch (error) {
+//         console.error(
+//             'ERROR SERVICE GET SALDO AKHIR JATUH TEMPO DASHBOARD:',
+//             error
+//         );
+
+//         throw error;
+//     }
+// };
 
 exports.getSaldoAkhirJatuhTempoDashboard = async (params) => {
     try {
@@ -15922,7 +16357,12 @@ exports.getSaldoAkhirJatuhTempoDashboard = async (params) => {
         const tanggalAkhir = String(params?.tanggal_akhir || '').trim();
 
         let condition = '';
+        let principalCondition = '';
         const bind = {};
+
+        const hasPrincipalFilter =
+            principles.length > 0 &&
+            !principles.some((item) => item.toUpperCase() === 'ALL');
 
         if (
             cabang.length &&
@@ -15950,18 +16390,20 @@ exports.getSaldoAkhirJatuhTempoDashboard = async (params) => {
             bind.cabang = cabang;
         }
 
-        if (
-            principles.length &&
-            !principles.some((item) => item.toUpperCase() === 'ALL')
-        ) {
+        if (hasPrincipalFilter) {
             condition += `
-        AND EXISTS (
-            SELECT 1
-            FROM public.d_penjualan dp
-            WHERE dp.billing_no = p.no_billing
-              AND dp.principle IN (:principles)
-        )
-    `;
+                AND EXISTS (
+                    SELECT 1
+                    FROM public.d_penjualan dp
+                    WHERE dp.billing_no = p.no_billing
+                      AND dp.principle IN (:principles)
+                )
+            `;
+
+            principalCondition = `
+                AND sp.principle IN (:principles)
+            `;
+
             bind.principles = principles;
         }
 
@@ -15982,7 +16424,9 @@ exports.getSaldoAkhirJatuhTempoDashboard = async (params) => {
         }
 
         if (tanggalMulai) {
-            condition += ` AND p.posting_date >= CAST(:tanggal_mulai AS DATE)`;
+            condition += `
+                AND p.posting_date >= CAST(:tanggal_mulai AS DATE)
+            `;
             bind.tanggal_mulai = tanggalMulai;
         }
 
@@ -15995,14 +16439,15 @@ exports.getSaldoAkhirJatuhTempoDashboard = async (params) => {
             bind.tanggal_akhir = tanggalAkhir;
         }
 
-        const SQL_QUERY =
-            query.getSaldoAkhirJatuhTempoDashboard.replace(
-                /:condition/g,
-                condition
-            );
+        const SQL_QUERY = query.getSaldoAkhirJatuhTempoDashboard
+            .replace(/:condition/g, condition)
+            .replace(/:principal_condition/g, principalCondition);
 
         const result = await db.query(SQL_QUERY, {
-            replacements: bind,
+            replacements: {
+                ...bind,
+                has_principle_filter: hasPrincipalFilter
+            },
             type: db.QueryTypes.SELECT
         });
 
@@ -16019,10 +16464,15 @@ exports.getSaldoAkhirJatuhTempoDashboard = async (params) => {
             ])
         );
 
-        return categories.map((name) => ({
-            name,
-            value: resultMap.get(name.toUpperCase()) || 0
-        }));
+        const totalSaldo = Number(result[0]?.total_saldo) || 0;
+
+        return {
+            total_saldo: totalSaldo,
+            data: categories.map((name) => ({
+                name,
+                value: resultMap.get(name.toUpperCase()) || 0
+            }))
+        };
 
     } catch (error) {
         console.error(
@@ -16033,6 +16483,7 @@ exports.getSaldoAkhirJatuhTempoDashboard = async (params) => {
         throw error;
     }
 };
+
 
 // exports.getAgingPiutangDashboard = async (params) => {
 //     try {
