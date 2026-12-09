@@ -9852,6 +9852,7 @@ exports.getDataBayarFaktur = async (params = {}) => {
                 total_penerimaan_lain: Number(
                     summary?.total_penerimaan_lain || 0
                 ),
+                
                 total_data_penerimaan_lain: Number(
                     summary?.total_data_penerimaan_lain || 0
                 )
