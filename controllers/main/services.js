@@ -9851,6 +9851,9 @@ exports.getDataBayarFaktur = async (params = {}) => {
 
                 total_penerimaan_lain: Number(
                     summary?.total_penerimaan_lain || 0
+                ),
+                total_data_penerimaan_lain: Number(
+                    summary?.total_data_penerimaan_lain || 0
                 )
             }
         };
@@ -12465,6 +12468,7 @@ exports.getDataPenerimaanLain = async (params) => {
             {
                 replacements: bind,
                 type: db.QueryTypes.SELECT,
+                // logging: console.log
             }
         );
 

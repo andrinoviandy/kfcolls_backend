@@ -23272,9 +23272,26 @@ SELECT
     )), 0) AS total_saldo_piutang,
 
     COALESCE((
-        SELECT SUM(COALESCE(dp_lain.sisa_penerimaan, 0))
+        SELECT
+            SUM(COALESCE(dp_lain.sisa_penerimaan, 0))
         FROM public.d_penerimaan_lain dp_lain
-    ), 0) AS total_penerimaan_lain
+        WHERE
+            (
+                :role_cabang IS NULL
+                OR dp_lain.cabang_id = :role_cabang
+            )
+    ), 0) AS total_penerimaan_lain,
+
+    COALESCE((
+        SELECT
+            COUNT(*)
+        FROM public.d_penerimaan_lain dp_lain
+        WHERE
+            (
+                :role_cabang IS NULL
+                OR dp_lain.cabang_id = :role_cabang
+            )
+    ), 0)::INTEGER AS total_data_penerimaan_lain
 
 FROM filtered_data
 
