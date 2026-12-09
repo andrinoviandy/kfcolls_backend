@@ -4331,15 +4331,149 @@ exports.getListUserManagement = async ({
 
 };
 
+// exports.getListDataCod = async ({
+//     keyword = null,
+//     page = 1,
+//     limit = 10
+// } = {}) => {
+//     try {
+//         // =====================================================
+//         // PAGINATION
+//         // =====================================================
+//         const currentPage = Math.max(
+//             1,
+//             Math.trunc(Number(page) || 1)
+//         );
+
+//         const currentLimit = Math.min(
+//             1000,
+//             Math.max(
+//                 1,
+//                 Math.trunc(Number(limit) || 10)
+//             )
+//         );
+
+//         const offset = (currentPage - 1) * currentLimit;
+
+//         // =====================================================
+//         // KEYWORD
+//         // =====================================================
+//         const searchKeyword = String(
+//             keyword || ''
+//         ).trim();
+
+//         let condition = '';
+
+//         const filterReplacements = {};
+
+//         if (searchKeyword) {
+//             condition = `
+//                 AND (
+//                     cod.cod_id::text ILIKE :keyword
+//                     OR cod.no_billing ILIKE :keyword
+//                     OR cod.tanggal_pelunasan::text ILIKE :keyword
+//                     OR cod.nominal_billing::text ILIKE :keyword
+//                     OR cod.created_by ILIKE :keyword
+//                     OR cod.created_at::text ILIKE :keyword
+//                     OR cod.updated_at::text ILIKE :keyword
+//                     OR cod.updated_by ILIKE :keyword
+//                 )
+//             `;
+
+//             filterReplacements.keyword = `%${searchKeyword}%`;
+//         }
+
+//         // =====================================================
+//         // QUERY LIST
+//         // =====================================================
+//         const LIST_QUERY = query.getListDataCod.replace(
+//             /:condition/g,
+//             condition
+//         );
+
+//         // =====================================================
+//         // QUERY COUNT
+//         // =====================================================
+//         const COUNT_QUERY = query.countListDataCod.replace(
+//             /:condition/g,
+//             condition
+//         );
+
+//         // =====================================================
+//         // BIND LIST
+//         // =====================================================
+//         const listBind = {
+//             ...filterReplacements,
+//             offset,
+//             limit: currentLimit
+//         };
+
+//         // =====================================================
+//         // BIND COUNT
+//         // =====================================================
+//         const countBind = {
+//             ...filterReplacements
+//         };
+
+//         // =====================================================
+//         // EKSEKUSI LIST DAN COUNT PARALEL
+//         // =====================================================
+//         const [listData, countData] = await Promise.all([
+//             db.query(LIST_QUERY, {
+//                 replacements: listBind,
+//                 type: db.QueryTypes.SELECT
+//             }),
+
+//             db.query(COUNT_QUERY, {
+//                 replacements: countBind,
+//                 type: db.QueryTypes.SELECT,
+//                 plain: true
+//             })
+//         ]);
+
+//         // =====================================================
+//         // TOTAL DATA
+//         // =====================================================
+//         const totalData = Number(
+//             countData?.total_data || 0
+//         );
+
+//         const totalHalaman = Math.ceil(
+//             totalData / currentLimit
+//         );
+
+//         // =====================================================
+//         // RESPONSE
+//         // =====================================================
+//         return {
+//             status: true,
+//             data: {
+//                 total_data: totalData,
+//                 total_halaman: totalHalaman,
+//                 limit: currentLimit,
+//                 page: currentPage,
+//                 list_data: listData || []
+//             }
+//         };
+
+//     } catch (error) {
+//         console.error(
+//             'ERROR SERVICE GET LIST DATA COD:',
+//             error
+//         );
+
+//         throw error;
+//     }
+// };
+
+
 exports.getListDataCod = async ({
     keyword = null,
     page = 1,
-    limit = 10
+    limit = 10,
+    dataUser = {}
 } = {}) => {
     try {
-        // =====================================================
-        // PAGINATION
-        // =====================================================
         const currentPage = Math.max(
             1,
             Math.trunc(Number(page) || 1)
@@ -4347,23 +4481,14 @@ exports.getListDataCod = async ({
 
         const currentLimit = Math.min(
             1000,
-            Math.max(
-                1,
-                Math.trunc(Number(limit) || 10)
-            )
+            Math.max(1, Math.trunc(Number(limit) || 10))
         );
 
         const offset = (currentPage - 1) * currentLimit;
 
-        // =====================================================
-        // KEYWORD
-        // =====================================================
-        const searchKeyword = String(
-            keyword || ''
-        ).trim();
+        const searchKeyword = String(keyword || '').trim();
 
         let condition = '';
-
         const filterReplacements = {};
 
         if (searchKeyword) {
@@ -4383,71 +4508,86 @@ exports.getListDataCod = async ({
             filterReplacements.keyword = `%${searchKeyword}%`;
         }
 
-        // =====================================================
-        // QUERY LIST
-        // =====================================================
+        // FILTER CABANG UNTUK ROLE 02 DAN 03
+        const roleId = String(dataUser?.role_id || '');
+
+        if (['02', '03'].includes(roleId)) {
+            condition += `
+                AND EXISTS (
+                    SELECT 1
+                    FROM public.d_piutang p
+                    WHERE p.no_billing = cod.no_billing
+                        AND p.cabang = :role_cabang
+                )
+            `;
+
+            filterReplacements.role_cabang =
+                dataUser?.cabang_id ?? null;
+        }
+
         const LIST_QUERY = query.getListDataCod.replace(
             /:condition/g,
             condition
         );
 
-        // =====================================================
-        // QUERY COUNT
-        // =====================================================
         const COUNT_QUERY = query.countListDataCod.replace(
             /:condition/g,
             condition
         );
 
-        // =====================================================
-        // BIND LIST
-        // =====================================================
+        const SUMMARY_QUERY = query.summaryDataCod.replace(
+            /:condition/g,
+            condition
+        );
+
         const listBind = {
             ...filterReplacements,
             offset,
             limit: currentLimit
         };
 
-        // =====================================================
-        // BIND COUNT
-        // =====================================================
         const countBind = {
             ...filterReplacements
         };
 
-        // =====================================================
-        // EKSEKUSI LIST DAN COUNT PARALEL
-        // =====================================================
-        const [listData, countData] = await Promise.all([
+        const summaryBind = {
+            ...filterReplacements
+        };
+
+        const [listData, countData, summaryData] = await Promise.all([
             db.query(LIST_QUERY, {
                 replacements: listBind,
-                type: db.QueryTypes.SELECT
+                type: db.QueryTypes.SELECT,
+                logging: console.log
             }),
 
             db.query(COUNT_QUERY, {
                 replacements: countBind,
                 type: db.QueryTypes.SELECT,
                 plain: true
+            }),
+
+            db.query(SUMMARY_QUERY, {
+                replacements: summaryBind,
+                type: db.QueryTypes.SELECT,
+                plain: true
             })
         ]);
 
-        // =====================================================
-        // TOTAL DATA
-        // =====================================================
-        const totalData = Number(
-            countData?.total_data || 0
-        );
+        const totalData = Number(countData?.total_data || 0);
 
         const totalHalaman = Math.ceil(
             totalData / currentLimit
         );
 
-        // =====================================================
-        // RESPONSE
-        // =====================================================
         return {
             status: true,
             data: {
+                summary: {
+                    total_cod_hari_ini: Number(
+                        summaryData?.total_cod_hari_ini || 0
+                    )
+                },
                 total_data: totalData,
                 total_halaman: totalHalaman,
                 limit: currentLimit,

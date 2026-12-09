@@ -731,7 +731,9 @@ exports.getListUserManagement = async (req, res) => {
 
 exports.getListDataCod = async (req, res) => {
     try {
-        const result = await serviceMain.getListDataCod(req?.query)
+        const params = req?.query;
+        params.dataUser = req?.user
+        const result = await serviceMain.getListDataCod(params)
         res.status(statusCode.success).json(successMessage(result?.data))
     } catch (error) {
         console.log(error, "ERROR LIST DATA COD <<<<<<<<<")

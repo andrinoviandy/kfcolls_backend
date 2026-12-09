@@ -16849,6 +16849,21 @@ query.countListDataCod = `
         :condition
 `;
 
+query.summaryDataCod = `
+    SELECT
+        COALESCE(
+            SUM(COALESCE(cod.nominal_billing, 0)),
+            0
+        ) AS total_cod_hari_ini
+
+    FROM public.d_cod cod
+
+    WHERE cod.tanggal_pelunasan >= CURRENT_DATE
+        AND cod.tanggal_pelunasan < CURRENT_DATE + INTERVAL '1 day'
+
+        :condition
+`;
+
 query.countListMasterApproval = `
 SELECT
     COUNT(*) AS total_data,
