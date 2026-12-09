@@ -25398,6 +25398,116 @@ query.countDataLaporan = `
         :condition
 `;
 
+// query.summaryDataLaporan = `
+//     ${laporanBaseCte},
+
+//     summary_data AS (
+//         SELECT
+//             p.*,
+
+//             CASE
+//                 WHEN p.saldo_piutang_hitung <= 0
+//                     THEN 'PAID'
+
+//                 WHEN p.jatuh_tempo < CURRENT_DATE
+//                     THEN 'OVERDUE'
+
+//                 WHEN p.jatuh_tempo <= CURRENT_DATE + INTERVAL '7 days'
+//                     THEN 'DUE_SOON'
+
+//                 ELSE 'NOT_DUE'
+//             END AS status_laporan
+
+//         FROM piutang_data p
+//     )
+
+//     SELECT
+//         -- =============================================
+//         -- TOTAL PIUTANG
+//         -- =============================================
+//         COALESCE(
+//             SUM(
+//                 COALESCE(p.dpp, 0) +
+//                 COALESCE(p.ppn, 0)
+//             ),
+//             0
+//         ) AS total_piutang,
+
+//         -- =============================================
+//         -- TOTAL COLLECTIONS
+//         -- PEMBAYARAN TERVERIFIKASI + COD
+//         -- =============================================
+//         COALESCE(
+//             SUM(p.total_dibayar_hitung),
+//             0
+//         ) AS sudah_dibayar,
+
+//         -- =============================================
+//         -- OUTSTANDING
+//         -- DPP + PPN - COLLECTIONS
+//         -- =============================================
+//         COALESCE(
+//             SUM(p.saldo_piutang_hitung),
+//             0
+//         ) AS outstanding,
+
+//         -- =============================================
+//         -- JUMLAH OUTSTANDING
+//         -- =============================================
+//         COUNT(*) FILTER (
+//             WHERE p.saldo_piutang_hitung > 0
+//         ) AS outstanding_count,
+
+//         COUNT(*) FILTER (
+//             WHERE p.saldo_piutang_hitung > 0
+//         ) AS belum_lunas_count,
+
+//         COUNT(*) FILTER (
+//             WHERE p.saldo_piutang_hitung <= 0
+//         ) AS lunas_count,
+
+//         -- =============================================
+//         -- AKAN JATUH TEMPO
+//         -- =============================================
+//         COALESCE(
+//             SUM(p.saldo_piutang_hitung) FILTER (
+//                 WHERE p.status_laporan = 'DUE_SOON'
+//                     AND p.saldo_piutang_hitung > 0
+//             ),
+//             0
+//         ) AS akan_jatuh_tempo_amount,
+
+//         COUNT(*) FILTER (
+//             WHERE p.status_laporan = 'DUE_SOON'
+//                 AND p.saldo_piutang_hitung > 0
+//         ) AS akan_jatuh_tempo_count,
+
+//         -- =============================================
+//         -- SUDAH JATUH TEMPO
+//         -- =============================================
+//         COALESCE(
+//             SUM(p.saldo_piutang_hitung) FILTER (
+//                 WHERE p.status_laporan = 'OVERDUE'
+//                     AND p.saldo_piutang_hitung > 0
+//             ),
+//             0
+//         ) AS sudah_jatuh_tempo_amount,
+
+//         COUNT(*) FILTER (
+//             WHERE p.status_laporan = 'OVERDUE'
+//                 AND p.saldo_piutang_hitung > 0
+//         ) AS sudah_jatuh_tempo_count,
+
+//         -- =============================================
+//         -- TOTAL DATA
+//         -- =============================================
+//         COUNT(*) AS total_data
+
+//     FROM summary_data p
+
+//     WHERE 1 = 1
+//         :condition
+// `;
 query.summaryDataLaporan = `
     ${laporanBaseCte},
 
@@ -25406,7 +25516,8 @@ query.summaryDataLaporan = `
             p.*,
 
             CASE
-                WHEN p.saldo_piutang_hitung <= 0
+                WHEN p.saldo_piutang_hitung >= 0
+                 AND p.saldo_piutang_hitung < 1
                     THEN 'PAID'
 
                 WHEN p.jatuh_tempo < CURRENT_DATE
@@ -25455,15 +25566,22 @@ query.summaryDataLaporan = `
         -- JUMLAH OUTSTANDING
         -- =============================================
         COUNT(*) FILTER (
-            WHERE p.saldo_piutang_hitung > 0
+            WHERE NOT (
+                p.saldo_piutang_hitung >= 0
+                AND p.saldo_piutang_hitung < 1
+            )
         ) AS outstanding_count,
 
         COUNT(*) FILTER (
-            WHERE p.saldo_piutang_hitung > 0
+            WHERE NOT (
+                p.saldo_piutang_hitung >= 0
+                AND p.saldo_piutang_hitung < 1
+            )
         ) AS belum_lunas_count,
 
         COUNT(*) FILTER (
-            WHERE p.saldo_piutang_hitung <= 0
+            WHERE p.saldo_piutang_hitung >= 0
+              AND p.saldo_piutang_hitung < 1
         ) AS lunas_count,
 
         -- =============================================
@@ -25472,14 +25590,16 @@ query.summaryDataLaporan = `
         COALESCE(
             SUM(p.saldo_piutang_hitung) FILTER (
                 WHERE p.status_laporan = 'DUE_SOON'
-                    AND p.saldo_piutang_hitung > 0
             ),
             0
         ) AS akan_jatuh_tempo_amount,
 
         COUNT(*) FILTER (
             WHERE p.status_laporan = 'DUE_SOON'
-                AND p.saldo_piutang_hitung > 0
+              AND NOT (
+                  p.saldo_piutang_hitung >= 0
+                  AND p.saldo_piutang_hitung < 1
+              )
         ) AS akan_jatuh_tempo_count,
 
         -- =============================================
@@ -25488,14 +25608,16 @@ query.summaryDataLaporan = `
         COALESCE(
             SUM(p.saldo_piutang_hitung) FILTER (
                 WHERE p.status_laporan = 'OVERDUE'
-                    AND p.saldo_piutang_hitung > 0
             ),
             0
         ) AS sudah_jatuh_tempo_amount,
 
         COUNT(*) FILTER (
             WHERE p.status_laporan = 'OVERDUE'
-                AND p.saldo_piutang_hitung > 0
+              AND NOT (
+                  p.saldo_piutang_hitung >= 0
+                  AND p.saldo_piutang_hitung < 1
+              )
         ) AS sudah_jatuh_tempo_count,
 
         -- =============================================
