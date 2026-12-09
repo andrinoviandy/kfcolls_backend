@@ -23920,6 +23920,7 @@ query.getMonitoringPenugasan = `
         -- SALDO PIUTANG
         (
             COALESCE(p.dpp, 0)
+            + COALESCE(p.ppn, 0)
             - COALESCE(cod.total_nominal_billing, 0)
             - COALESCE(pay.total_nominal_bayar, 0)
         ) AS saldo_piutang,
