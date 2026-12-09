@@ -9475,7 +9475,8 @@ exports.getDataBayarFaktur = async (params = {}) => {
             offset,
             start_date: startDate || null,
             end_date: endDate || null,
-            periode: periode || null
+            periode: periode || null,
+            role_cabang: null,
         };
 
         const roleId = String(params?.dataUser?.role_id || '');
@@ -9852,7 +9853,7 @@ exports.getDataBayarFaktur = async (params = {}) => {
                 total_penerimaan_lain: Number(
                     summary?.total_penerimaan_lain || 0
                 ),
-                
+
                 total_data_penerimaan_lain: Number(
                     summary?.total_data_penerimaan_lain || 0
                 )
