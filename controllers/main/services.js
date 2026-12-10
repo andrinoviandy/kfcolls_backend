@@ -6983,16 +6983,16 @@ exports.insertBayarFaktur = async (
                         // username: payload?.nip,
 
                         title:
-                            'Penukaran Faktur',
+                            'Pembayaran Faktur',
 
                         body:
-                            `Sales Telah Melakukan Tukar Faktur Pada Faktur Ini`,
+                            `Sales Telah Melakukan Pembayaran Faktur Pada Billing Ini`,
 
                         created_by:
                             payload?.created_by || '',
 
                         kegiatan:
-                            'SALES_TUKAR_FAKTUR',
+                            'SALES_PEMBAYARAN_FAKTUR',
 
                         user: [
                             ...new Set(
