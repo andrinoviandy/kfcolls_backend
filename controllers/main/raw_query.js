@@ -21120,6 +21120,14 @@ query.getDataTukarFaktur = `
             ELSE 'MENUNGGU_VERIFIKASI'
         END AS status_verifikasi_tukar,
 
+        CASE
+            WHEN (fp.kd_status IS NOT NULL AND fp.kd_status != '') AND fp.kd_status != 'C'
+                THEN 'DITERIMA'
+            WHEN (fp.kd_status IS NOT NULL AND fp.kd_status != '') AND fp.kd_status = 'C'
+                THEN 'DITOLAK'
+            ELSE 'BELUM_DITERIMA'
+        END AS status_verifikasi_faktur,
+
         tf.kd_status AS kd_status_verifikasi,
 
         ds.status_id,
@@ -22938,7 +22946,14 @@ END = 'S'
         p.created_by,
         p.created_at,
         p.updated_by,
-        p.updated_at
+        p.updated_at,
+        CASE
+            WHEN (fp.kd_status IS NOT NULL AND fp.kd_status != '') AND fp.kd_status != 'C'
+                THEN 'DITERIMA'
+            WHEN (fp.kd_status IS NOT NULL AND fp.kd_status != '') AND fp.kd_status = 'C'
+                THEN 'DITOLAK'
+            ELSE 'BELUM_DITERIMA'
+        END AS status_verifikasi_faktur 
 
     FROM public.d_piutang p
     LEFT JOIN public.d_faktur_petugas fp
