@@ -7364,6 +7364,7 @@ exports.terimaFaktur = async (payload, transaction) => {
                 keterangan,
                 created_by: payload?.created_by || "SYSTEM",
                 created_at: tanggalVerifikasi,
+                role_user_id: payload?.dataUser?.role_user_id || null,
             },
             {
                 transaction,
@@ -7594,7 +7595,9 @@ exports.verifikasiTukarFaktur = async (
                 'SYSTEM',
 
             created_at:
-                tanggalVerifikasi
+                tanggalVerifikasi,
+
+            role_user_id: payload?.dataUser?.role_user_id || null,
         };
 
 
@@ -9688,7 +9691,6 @@ exports.getDataBayarFaktur = async (params = {}) => {
                     OR fp.kd_status ILIKE :keyword
                     OR cod.total_nominal_billing::text ILIKE :keyword
                     OR pay.total_nominal_bayar::text ILIKE :keyword
-                    OR verifikasi.kd_status_verifikasi ILIKE :keyword
                     OR EXISTS (
                         SELECT 1
                         FROM public.d_penjualan dd
@@ -10200,7 +10202,7 @@ exports.verifikasiBayarFaktur = async (
                 'T'
             ].includes(
                 lastStatus.kd_status
-            )
+            ) && !['01', '00'].includes(payload?.dataUser?.role_id)
         ) {
             throw new Error(
                 'Pembayaran sudah pernah diverifikasi'
@@ -10272,6 +10274,7 @@ exports.verifikasiBayarFaktur = async (
                 'SYSTEM',
             created_at:
                 tanggalVerifikasi,
+            role_user_id: payload?.dataUser?.role_user_id || null,
         };
 
 
@@ -10900,7 +10903,9 @@ exports.konfirmasiCustomer = async (
 
                 created_by: String(
                     nama_customer
-                ).trim()
+                ).trim(),
+
+                role_user_id: payload?.dataUser?.role_user_id || null,
             };
 
             const status =

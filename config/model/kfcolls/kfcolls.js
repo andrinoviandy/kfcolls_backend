@@ -5736,6 +5736,10 @@ exports.D_STATUS = db.define('d_status', {
         type: DataTypes.DATE,
         field: 'updated_at'
     },
+    role_user_id: {
+        type: DataTypes.UUID,
+        field: 'role_user_id'
+    }
 }, {
     schema: 'public',
     freezeTableName: true,

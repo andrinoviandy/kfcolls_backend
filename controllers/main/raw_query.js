@@ -22775,16 +22775,236 @@ query.summaryDataVerifikasiTukarFaktur = `
  * Response field dan rumus summary dipertahankan.
  */
 
+// query.getDataBayarFaktur = `
+// WITH status_by_payment AS (
+//     SELECT
+//         ds.foreign_id AS pembayaran_id,
+//         BOOL_OR(ds.kd_status = 'S') AS is_verified,
+//         TRUE AS has_status
+//     FROM public.d_status ds
+//     WHERE ds.kegiatan = 'PENAGIHAN'
+//     GROUP BY ds.foreign_id
+// ),
+// payment_by_billing AS (
+//     SELECT
+//         BTRIM(COALESCE(dp.no_billing, '')) AS billing_key,
+
+//         SUM(COALESCE(dp.nominal_bayar, 0)) AS total_nominal_bayar,
+
+//         SUM(
+//             CASE WHEN COALESCE(sp.is_verified, FALSE)
+//                 THEN COALESCE(dp.nominal_bayar, 0) ELSE 0 END
+//         ) AS total_nominal_bayar_verified,
+
+//         SUM(
+//             CASE WHEN NOT COALESCE(sp.has_status, FALSE)
+//                 THEN COALESCE(dp.nominal_bayar, 0) ELSE 0 END
+//         ) AS total_nominal_bayar_waiting,
+
+//         SUM(
+//             CASE WHEN COALESCE(sp.has_status, FALSE)
+//                        AND NOT COALESCE(sp.is_verified, FALSE)
+//                 THEN COALESCE(dp.nominal_bayar, 0) ELSE 0 END
+//         ) AS total_nominal_bayar_unverified,
+
+//         COUNT(DISTINCT CASE
+//             WHEN COALESCE(sp.is_verified, FALSE)
+//             THEN dp.pembayaran_id END
+//         ) AS jumlah_terverifikasi,
+
+//         COUNT(DISTINCT CASE
+//             WHEN NOT COALESCE(sp.has_status, FALSE)
+//             THEN dp.pembayaran_id END
+//         ) AS jumlah_menunggu_verifikasi,
+
+//         COUNT(DISTINCT CASE
+//             WHEN COALESCE(sp.has_status, FALSE)
+//                  AND NOT COALESCE(sp.is_verified, FALSE)
+//             THEN dp.pembayaran_id END
+//         ) AS jumlah_tidak_terverifikasi,
+
+//         SUM(
+//             CASE
+//                 WHEN COALESCE(sp.is_verified, FALSE)
+//                  AND (:start_date IS NULL OR dp.tanggal_pembayaran >= CAST(:start_date AS DATE))
+//                  AND (:end_date IS NULL OR dp.tanggal_pembayaran < CAST(:end_date AS DATE) + INTERVAL '1 day')
+//                 THEN COALESCE(dp.nominal_bayar, 0)
+//                 ELSE 0
+//             END
+//         ) AS total_collections_bulan_ini
+
+//     FROM public.d_pembayaran dp
+//     LEFT JOIN status_by_payment sp
+//         ON sp.pembayaran_id = dp.pembayaran_id
+//     GROUP BY BTRIM(COALESCE(dp.no_billing, ''))
+// ),
+// cod_by_billing AS (
+//     SELECT
+//         BTRIM(COALESCE(dc.no_billing, '')) AS billing_key,
+//         SUM(COALESCE(dc.nominal_billing, 0)) AS total_nominal_billing,
+//         COUNT(*) AS jumlah_cod
+//     FROM public.d_cod dc
+//     GROUP BY BTRIM(COALESCE(dc.no_billing, ''))
+// ),
+// target_by_billing AS (
+//     SELECT
+//         BTRIM(COALESCE(mt.billing_no::TEXT, '')) AS billing_key,
+//         SUM(COALESCE(mt.target_cabang, 0)) AS total_target_bulan_ini
+//     FROM public.m_target mt
+//     WHERE
+//         (:start_date IS NULL OR mt.periode >= (
+//             DATE_TRUNC('month', CAST(:start_date AS DATE))
+//             + INTERVAL '1 month - 1 day'
+//         )::DATE)
+//         AND
+//         (:end_date IS NULL OR mt.periode <= (
+//             DATE_TRUNC('month', CAST(:end_date AS DATE))
+//             + INTERVAL '1 month - 1 day'
+//         )::DATE)
+//     GROUP BY BTRIM(COALESCE(mt.billing_no::TEXT, ''))
+// ),
+// base_data AS (
+//     SELECT
+//         p.piutang_id,
+//         p.no_faktur,
+//         p.no_billing,
+//         p.document_type,
+//         p.customer,
+//         mc.name AS nama_customer,
+//         p.sales,
+//         p.nama_sales,
+//         p.cabang,
+//         mr.ur_ref AS nama_cabang,
+//         p.posting_date,
+//         p.jatuh_tempo,
+//         p.dpp,
+//         p.ppn,
+//         p.pph,
+//         p.aging,
+//         p.status_piutang,
+
+//         COALESCE(p.dpp, 0) + COALESCE(p.ppn, 0) AS nominal_tagihan,
+
+//         COALESCE(pay.total_nominal_bayar_verified, 0) AS collections,
+//         COALESCE(pay.total_nominal_bayar_waiting, 0) AS collections_menunggu_verifikasi,
+//         COALESCE(pay.total_nominal_bayar_unverified, 0) AS collections_tidak_terverifikasi,
+//         COALESCE(pay.total_nominal_bayar_verified, 0) AS collections_terverifikasi,
+//         COALESCE(pay.total_collections_bulan_ini, 0) AS collections_bulan_ini,
+//         COALESCE(target_bulan_ini.total_target_bulan_ini, 0) AS target_bulan_ini,
+
+//         GREATEST(
+//             0,
+//             COALESCE(p.dpp, 0) + COALESCE(p.ppn, 0)
+//             - COALESCE(pay.total_nominal_bayar_verified, 0)
+//         ) AS saldo_piutang,
+
+//         fp.faktur_petugas_id,
+//         fp.nip AS petugas_nip,
+//         mu.nama AS petugas,
+//         fp.kd_status AS kd_status_petugas,
+
+//         CASE WHEN fp.faktur_petugas_id IS NULL
+//             THEN 'BELUM_DITUGASKAN' ELSE 'SUDAH_DITUGASKAN' END AS status_penugasan,
+//         CASE WHEN fp.faktur_petugas_id IS NULL
+//             THEN 'Belum Ditugaskan' ELSE 'Sudah Ditugaskan' END AS status_penugasan_label,
+
+//         CASE
+//             WHEN COALESCE(pay.total_nominal_bayar_verified, 0) <= 0 THEN 'BELUM_DIBAYAR'
+//             WHEN COALESCE(pay.total_nominal_bayar_verified, 0) <
+//                  (COALESCE(p.dpp, 0) + COALESCE(p.ppn, 0)) THEN 'PARTIAL'
+//             WHEN COALESCE(pay.total_nominal_bayar_verified, 0) >=
+//                  (COALESCE(p.dpp, 0) + COALESCE(p.ppn, 0))
+//                  AND (COALESCE(p.dpp, 0) + COALESCE(p.ppn, 0)) > 0
+//                 THEN 'SUDAH_DIBAYAR'
+//             ELSE 'BELUM_DIBAYAR'
+//         END AS status,
+
+//         CASE
+//             WHEN COALESCE(pay.total_nominal_bayar_verified, 0) <= 0 THEN 'Belum Dibayar'
+//             WHEN COALESCE(pay.total_nominal_bayar_verified, 0) <
+//                  (COALESCE(p.dpp, 0) + COALESCE(p.ppn, 0)) THEN 'Partial Payment'
+//             WHEN COALESCE(pay.total_nominal_bayar_verified, 0) >=
+//                  (COALESCE(p.dpp, 0) + COALESCE(p.ppn, 0))
+//                  AND (COALESCE(p.dpp, 0) + COALESCE(p.ppn, 0)) > 0
+//                 THEN 'Sudah Dibayar'
+//             ELSE 'Belum Dibayar'
+//         END AS status_label,
+
+//         cod.total_nominal_billing,
+//         pay.total_nominal_bayar,
+
+//         CASE
+//     WHEN COALESCE(pay.jumlah_terverifikasi, 0) > 0 THEN 'S'
+//     ELSE NULL
+// END AS kd_status_verifikasi,
+//         CASE WHEN CASE
+//     WHEN COALESCE(pay.jumlah_terverifikasi, 0) > 0 THEN 'S'
+//     ELSE NULL
+// END = 'S'
+//             THEN 'VERIFIED' ELSE 'BELUM_DIVERIFIKASI' END AS status_verifikasi,
+
+//         p.created_by,
+//         p.created_at,
+//         p.updated_by,
+//         p.updated_at,
+//         CASE
+//             WHEN (fp.kd_status IS NOT NULL AND fp.kd_status != '') AND fp.kd_status != 'C'
+//                 THEN 'DITERIMA'
+//             WHEN (fp.kd_status IS NOT NULL AND fp.kd_status != '') AND fp.kd_status = 'C'
+//                 THEN 'DITOLAK'
+//             ELSE 'BELUM_DITERIMA'
+//         END AS status_verifikasi_faktur 
+
+//     FROM public.d_piutang p
+//     LEFT JOIN public.d_faktur_petugas fp
+//         ON fp.piutang_id = p.piutang_id
+//         AND fp.kegiatan = 'PENAGIHAN'
+//         AND fp.is_active = 'Y'
+//     LEFT JOIN payment_by_billing pay
+//     ON pay.billing_key = BTRIM(COALESCE(p.no_billing, ''))
+// LEFT JOIN cod_by_billing cod
+//     ON cod.billing_key = BTRIM(COALESCE(p.no_billing, ''))
+// LEFT JOIN target_by_billing target_bulan_ini
+//     ON target_bulan_ini.billing_key = BTRIM(COALESCE(p.no_billing::TEXT, ''))
+//     LEFT JOIN public.m_customer mc
+//         ON mc.kode_customer = p.customer
+//     LEFT JOIN public.m_referensi mr
+//         ON mr.kd_ref = p.cabang
+//         AND mr.jns_ref = 'cabang_id'
+//     LEFT JOIN public.m_user mu
+//         ON mu.nip = fp.nip
+//     CROSS JOIN LATERAL (
+//         SELECT CASE
+//             WHEN COALESCE(pay.jumlah_terverifikasi, 0) > 0 THEN 'S'
+//             ELSE NULL
+//         END AS kd_status_verifikasi
+//     ) verifikasi
+//     WHERE 1 = 1
+//         :condition
+// )
+// SELECT *
+// FROM base_data
+// ORDER BY
+//     posting_date DESC NULLS LAST,
+//     no_faktur DESC NULLS LAST,
+//     piutang_id DESC
+// LIMIT :limit
+// OFFSET :offset
+
+// `;
 query.getDataBayarFaktur = `
 WITH status_by_payment AS (
-    SELECT
+    SELECT DISTINCT ON (ds.foreign_id)
         ds.foreign_id AS pembayaran_id,
-        BOOL_OR(ds.kd_status = 'S') AS is_verified,
+        ds.kd_status,
         TRUE AS has_status
     FROM public.d_status ds
     WHERE ds.kegiatan = 'PENAGIHAN'
-    GROUP BY ds.foreign_id
+    ORDER BY
+        ds.foreign_id,
+        ds.created_at DESC
 ),
+
 payment_by_billing AS (
     SELECT
         BTRIM(COALESCE(dp.no_billing, '')) AS billing_key,
@@ -22792,42 +23012,57 @@ payment_by_billing AS (
         SUM(COALESCE(dp.nominal_bayar, 0)) AS total_nominal_bayar,
 
         SUM(
-            CASE WHEN COALESCE(sp.is_verified, FALSE)
-                THEN COALESCE(dp.nominal_bayar, 0) ELSE 0 END
+            CASE
+                WHEN sp.kd_status = 'S'
+                THEN COALESCE(dp.nominal_bayar, 0)
+                ELSE 0
+            END
         ) AS total_nominal_bayar_verified,
 
         SUM(
-            CASE WHEN NOT COALESCE(sp.has_status, FALSE)
-                THEN COALESCE(dp.nominal_bayar, 0) ELSE 0 END
+            CASE
+                WHEN NOT COALESCE(sp.has_status, FALSE)
+                THEN COALESCE(dp.nominal_bayar, 0)
+                ELSE 0
+            END
         ) AS total_nominal_bayar_waiting,
 
         SUM(
-            CASE WHEN COALESCE(sp.has_status, FALSE)
-                       AND NOT COALESCE(sp.is_verified, FALSE)
-                THEN COALESCE(dp.nominal_bayar, 0) ELSE 0 END
+            CASE
+                WHEN COALESCE(sp.has_status, FALSE)
+                     AND sp.kd_status <> 'S'
+                THEN COALESCE(dp.nominal_bayar, 0)
+                ELSE 0
+            END
         ) AS total_nominal_bayar_unverified,
 
         COUNT(DISTINCT CASE
-            WHEN COALESCE(sp.is_verified, FALSE)
-            THEN dp.pembayaran_id END
-        ) AS jumlah_terverifikasi,
+            WHEN sp.kd_status = 'S'
+            THEN dp.pembayaran_id
+        END) AS jumlah_terverifikasi,
 
         COUNT(DISTINCT CASE
             WHEN NOT COALESCE(sp.has_status, FALSE)
-            THEN dp.pembayaran_id END
-        ) AS jumlah_menunggu_verifikasi,
+            THEN dp.pembayaran_id
+        END) AS jumlah_menunggu_verifikasi,
 
         COUNT(DISTINCT CASE
             WHEN COALESCE(sp.has_status, FALSE)
-                 AND NOT COALESCE(sp.is_verified, FALSE)
-            THEN dp.pembayaran_id END
-        ) AS jumlah_tidak_terverifikasi,
+                 AND sp.kd_status <> 'S'
+            THEN dp.pembayaran_id
+        END) AS jumlah_tidak_terverifikasi,
 
         SUM(
             CASE
-                WHEN COALESCE(sp.is_verified, FALSE)
-                 AND (:start_date IS NULL OR dp.tanggal_pembayaran >= CAST(:start_date AS DATE))
-                 AND (:end_date IS NULL OR dp.tanggal_pembayaran < CAST(:end_date AS DATE) + INTERVAL '1 day')
+                WHEN sp.kd_status = 'S'
+                 AND (
+                    :start_date IS NULL
+                    OR dp.tanggal_pembayaran >= CAST(:start_date AS DATE)
+                 )
+                 AND (
+                    :end_date IS NULL
+                    OR dp.tanggal_pembayaran < CAST(:end_date AS DATE) + INTERVAL '1 day'
+                 )
                 THEN COALESCE(dp.nominal_bayar, 0)
                 ELSE 0
             END
@@ -22836,33 +23071,46 @@ payment_by_billing AS (
     FROM public.d_pembayaran dp
     LEFT JOIN status_by_payment sp
         ON sp.pembayaran_id = dp.pembayaran_id
-    GROUP BY BTRIM(COALESCE(dp.no_billing, ''))
+
+    GROUP BY
+        BTRIM(COALESCE(dp.no_billing, ''))
 ),
+
 cod_by_billing AS (
     SELECT
         BTRIM(COALESCE(dc.no_billing, '')) AS billing_key,
         SUM(COALESCE(dc.nominal_billing, 0)) AS total_nominal_billing,
         COUNT(*) AS jumlah_cod
     FROM public.d_cod dc
-    GROUP BY BTRIM(COALESCE(dc.no_billing, ''))
+    GROUP BY
+        BTRIM(COALESCE(dc.no_billing, ''))
 ),
+
 target_by_billing AS (
     SELECT
         BTRIM(COALESCE(mt.billing_no::TEXT, '')) AS billing_key,
         SUM(COALESCE(mt.target_cabang, 0)) AS total_target_bulan_ini
     FROM public.m_target mt
     WHERE
-        (:start_date IS NULL OR mt.periode >= (
-            DATE_TRUNC('month', CAST(:start_date AS DATE))
-            + INTERVAL '1 month - 1 day'
-        )::DATE)
+        (
+            :start_date IS NULL
+            OR mt.periode >= (
+                DATE_TRUNC('month', CAST(:start_date AS DATE))
+                + INTERVAL '1 month - 1 day'
+            )::DATE
+        )
         AND
-        (:end_date IS NULL OR mt.periode <= (
-            DATE_TRUNC('month', CAST(:end_date AS DATE))
-            + INTERVAL '1 month - 1 day'
-        )::DATE)
-    GROUP BY BTRIM(COALESCE(mt.billing_no::TEXT, ''))
+        (
+            :end_date IS NULL
+            OR mt.periode <= (
+                DATE_TRUNC('month', CAST(:end_date AS DATE))
+                + INTERVAL '1 month - 1 day'
+            )::DATE
+        )
+    GROUP BY
+        BTRIM(COALESCE(mt.billing_no::TEXT, ''))
 ),
+
 base_data AS (
     SELECT
         p.piutang_id,
@@ -22903,30 +23151,47 @@ base_data AS (
         mu.nama AS petugas,
         fp.kd_status AS kd_status_petugas,
 
-        CASE WHEN fp.faktur_petugas_id IS NULL
-            THEN 'BELUM_DITUGASKAN' ELSE 'SUDAH_DITUGASKAN' END AS status_penugasan,
-        CASE WHEN fp.faktur_petugas_id IS NULL
-            THEN 'Belum Ditugaskan' ELSE 'Sudah Ditugaskan' END AS status_penugasan_label,
+        CASE
+            WHEN fp.faktur_petugas_id IS NULL
+                THEN 'BELUM_DITUGASKAN'
+            ELSE 'SUDAH_DITUGASKAN'
+        END AS status_penugasan,
 
         CASE
-            WHEN COALESCE(pay.total_nominal_bayar_verified, 0) <= 0 THEN 'BELUM_DIBAYAR'
+            WHEN fp.faktur_petugas_id IS NULL
+                THEN 'Belum Ditugaskan'
+            ELSE 'Sudah Ditugaskan'
+        END AS status_penugasan_label,
+
+        CASE
+            WHEN COALESCE(pay.total_nominal_bayar_verified, 0) <= 0
+                THEN 'BELUM_DIBAYAR'
+
             WHEN COALESCE(pay.total_nominal_bayar_verified, 0) <
-                 (COALESCE(p.dpp, 0) + COALESCE(p.ppn, 0)) THEN 'PARTIAL'
+                 (COALESCE(p.dpp, 0) + COALESCE(p.ppn, 0))
+                THEN 'PARTIAL'
+
             WHEN COALESCE(pay.total_nominal_bayar_verified, 0) >=
                  (COALESCE(p.dpp, 0) + COALESCE(p.ppn, 0))
                  AND (COALESCE(p.dpp, 0) + COALESCE(p.ppn, 0)) > 0
                 THEN 'SUDAH_DIBAYAR'
+
             ELSE 'BELUM_DIBAYAR'
         END AS status,
 
         CASE
-            WHEN COALESCE(pay.total_nominal_bayar_verified, 0) <= 0 THEN 'Belum Dibayar'
+            WHEN COALESCE(pay.total_nominal_bayar_verified, 0) <= 0
+                THEN 'Belum Dibayar'
+
             WHEN COALESCE(pay.total_nominal_bayar_verified, 0) <
-                 (COALESCE(p.dpp, 0) + COALESCE(p.ppn, 0)) THEN 'Partial Payment'
+                 (COALESCE(p.dpp, 0) + COALESCE(p.ppn, 0))
+                THEN 'Partial Payment'
+
             WHEN COALESCE(pay.total_nominal_bayar_verified, 0) >=
                  (COALESCE(p.dpp, 0) + COALESCE(p.ppn, 0))
                  AND (COALESCE(p.dpp, 0) + COALESCE(p.ppn, 0)) > 0
                 THEN 'Sudah Dibayar'
+
             ELSE 'Belum Dibayar'
         END AS status_label,
 
@@ -22934,54 +23199,64 @@ base_data AS (
         pay.total_nominal_bayar,
 
         CASE
-    WHEN COALESCE(pay.jumlah_terverifikasi, 0) > 0 THEN 'S'
-    ELSE NULL
-END AS kd_status_verifikasi,
-        CASE WHEN CASE
-    WHEN COALESCE(pay.jumlah_terverifikasi, 0) > 0 THEN 'S'
-    ELSE NULL
-END = 'S'
-            THEN 'VERIFIED' ELSE 'BELUM_DIVERIFIKASI' END AS status_verifikasi,
+            WHEN COALESCE(pay.jumlah_terverifikasi, 0) > 0
+                THEN 'S'
+            ELSE NULL
+        END AS kd_status_verifikasi,
+
+        CASE
+            WHEN COALESCE(pay.jumlah_terverifikasi, 0) > 0
+                THEN 'VERIFIED'
+            ELSE 'BELUM_DIVERIFIKASI'
+        END AS status_verifikasi,
 
         p.created_by,
         p.created_at,
         p.updated_by,
         p.updated_at,
+
         CASE
-            WHEN (fp.kd_status IS NOT NULL AND fp.kd_status != '') AND fp.kd_status != 'C'
+            WHEN (fp.kd_status IS NOT NULL AND fp.kd_status != '')
+                 AND fp.kd_status != 'C'
                 THEN 'DITERIMA'
-            WHEN (fp.kd_status IS NOT NULL AND fp.kd_status != '') AND fp.kd_status = 'C'
+
+            WHEN (fp.kd_status IS NOT NULL AND fp.kd_status != '')
+                 AND fp.kd_status = 'C'
                 THEN 'DITOLAK'
+
             ELSE 'BELUM_DITERIMA'
-        END AS status_verifikasi_faktur 
+        END AS status_verifikasi_faktur
 
     FROM public.d_piutang p
+
     LEFT JOIN public.d_faktur_petugas fp
         ON fp.piutang_id = p.piutang_id
         AND fp.kegiatan = 'PENAGIHAN'
         AND fp.is_active = 'Y'
+
     LEFT JOIN payment_by_billing pay
-    ON pay.billing_key = BTRIM(COALESCE(p.no_billing, ''))
-LEFT JOIN cod_by_billing cod
-    ON cod.billing_key = BTRIM(COALESCE(p.no_billing, ''))
-LEFT JOIN target_by_billing target_bulan_ini
-    ON target_bulan_ini.billing_key = BTRIM(COALESCE(p.no_billing::TEXT, ''))
+        ON pay.billing_key = BTRIM(COALESCE(p.no_billing, ''))
+
+    LEFT JOIN cod_by_billing cod
+        ON cod.billing_key = BTRIM(COALESCE(p.no_billing, ''))
+
+    LEFT JOIN target_by_billing target_bulan_ini
+        ON target_bulan_ini.billing_key = BTRIM(COALESCE(p.no_billing::TEXT, ''))
+
     LEFT JOIN public.m_customer mc
         ON mc.kode_customer = p.customer
+
     LEFT JOIN public.m_referensi mr
         ON mr.kd_ref = p.cabang
         AND mr.jns_ref = 'cabang_id'
+
     LEFT JOIN public.m_user mu
         ON mu.nip = fp.nip
-    CROSS JOIN LATERAL (
-        SELECT CASE
-            WHEN COALESCE(pay.jumlah_terverifikasi, 0) > 0 THEN 'S'
-            ELSE NULL
-        END AS kd_status_verifikasi
-    ) verifikasi
+
     WHERE 1 = 1
         :condition
 )
+
 SELECT *
 FROM base_data
 ORDER BY
@@ -22990,7 +23265,6 @@ ORDER BY
     piutang_id DESC
 LIMIT :limit
 OFFSET :offset
-
 `;
 
 query.countDataBayarFaktur = `
@@ -23117,14 +23391,17 @@ FROM count_data
 
 query.summaryDataBayarFaktur = `
 WITH status_by_payment AS (
-    SELECT
+    SELECT DISTINCT ON (ds.foreign_id)
         ds.foreign_id AS pembayaran_id,
-        BOOL_OR(ds.kd_status = 'S') AS is_verified,
+        ds.kd_status,
         TRUE AS has_status
     FROM public.d_status ds
     WHERE ds.kegiatan = 'PENAGIHAN'
-    GROUP BY ds.foreign_id
+    ORDER BY
+        ds.foreign_id,
+        ds.created_at DESC
 ),
+
 payment_by_billing AS (
     SELECT
         BTRIM(COALESCE(dp.no_billing, '')) AS billing_key,
@@ -23132,42 +23409,57 @@ payment_by_billing AS (
         SUM(COALESCE(dp.nominal_bayar, 0)) AS total_nominal_bayar,
 
         SUM(
-            CASE WHEN COALESCE(sp.is_verified, FALSE)
-                THEN COALESCE(dp.nominal_bayar, 0) ELSE 0 END
+            CASE
+                WHEN sp.kd_status = 'S'
+                THEN COALESCE(dp.nominal_bayar, 0)
+                ELSE 0
+            END
         ) AS total_nominal_bayar_verified,
 
         SUM(
-            CASE WHEN NOT COALESCE(sp.has_status, FALSE)
-                THEN COALESCE(dp.nominal_bayar, 0) ELSE 0 END
+            CASE
+                WHEN NOT COALESCE(sp.has_status, FALSE)
+                THEN COALESCE(dp.nominal_bayar, 0)
+                ELSE 0
+            END
         ) AS total_nominal_bayar_waiting,
 
         SUM(
-            CASE WHEN COALESCE(sp.has_status, FALSE)
-                       AND NOT COALESCE(sp.is_verified, FALSE)
-                THEN COALESCE(dp.nominal_bayar, 0) ELSE 0 END
+            CASE
+                WHEN COALESCE(sp.has_status, FALSE)
+                     AND sp.kd_status <> 'S'
+                THEN COALESCE(dp.nominal_bayar, 0)
+                ELSE 0
+            END
         ) AS total_nominal_bayar_unverified,
 
         COUNT(DISTINCT CASE
-            WHEN COALESCE(sp.is_verified, FALSE)
-            THEN dp.pembayaran_id END
-        ) AS jumlah_terverifikasi,
+            WHEN sp.kd_status = 'S'
+            THEN dp.pembayaran_id
+        END) AS jumlah_terverifikasi,
 
         COUNT(DISTINCT CASE
             WHEN NOT COALESCE(sp.has_status, FALSE)
-            THEN dp.pembayaran_id END
-        ) AS jumlah_menunggu_verifikasi,
+            THEN dp.pembayaran_id
+        END) AS jumlah_menunggu_verifikasi,
 
         COUNT(DISTINCT CASE
             WHEN COALESCE(sp.has_status, FALSE)
-                 AND NOT COALESCE(sp.is_verified, FALSE)
-            THEN dp.pembayaran_id END
-        ) AS jumlah_tidak_terverifikasi,
+                 AND sp.kd_status <> 'S'
+            THEN dp.pembayaran_id
+        END) AS jumlah_tidak_terverifikasi,
 
         SUM(
             CASE
-                WHEN COALESCE(sp.is_verified, FALSE)
-                 AND (:start_date IS NULL OR dp.tanggal_pembayaran >= CAST(:start_date AS DATE))
-                 AND (:end_date IS NULL OR dp.tanggal_pembayaran < CAST(:end_date AS DATE) + INTERVAL '1 day')
+                WHEN sp.kd_status = 'S'
+                 AND (
+                    :start_date IS NULL
+                    OR dp.tanggal_pembayaran >= CAST(:start_date AS DATE)
+                 )
+                 AND (
+                    :end_date IS NULL
+                    OR dp.tanggal_pembayaran < CAST(:end_date AS DATE) + INTERVAL '1 day'
+                 )
                 THEN COALESCE(dp.nominal_bayar, 0)
                 ELSE 0
             END
@@ -23176,33 +23468,46 @@ payment_by_billing AS (
     FROM public.d_pembayaran dp
     LEFT JOIN status_by_payment sp
         ON sp.pembayaran_id = dp.pembayaran_id
-    GROUP BY BTRIM(COALESCE(dp.no_billing, ''))
+
+    GROUP BY
+        BTRIM(COALESCE(dp.no_billing, ''))
 ),
+
 cod_by_billing AS (
     SELECT
         BTRIM(COALESCE(dc.no_billing, '')) AS billing_key,
         SUM(COALESCE(dc.nominal_billing, 0)) AS total_nominal_billing,
         COUNT(*) AS jumlah_cod
     FROM public.d_cod dc
-    GROUP BY BTRIM(COALESCE(dc.no_billing, ''))
+    GROUP BY
+        BTRIM(COALESCE(dc.no_billing, ''))
 ),
+
 target_by_billing AS (
     SELECT
         BTRIM(COALESCE(mt.billing_no::TEXT, '')) AS billing_key,
         SUM(COALESCE(mt.target_cabang, 0)) AS total_target_bulan_ini
     FROM public.m_target mt
     WHERE
-        (:start_date IS NULL OR mt.periode >= (
-            DATE_TRUNC('month', CAST(:start_date AS DATE))
-            + INTERVAL '1 month - 1 day'
-        )::DATE)
+        (
+            :start_date IS NULL
+            OR mt.periode >= (
+                DATE_TRUNC('month', CAST(:start_date AS DATE))
+                + INTERVAL '1 month - 1 day'
+            )::DATE
+        )
         AND
-        (:end_date IS NULL OR mt.periode <= (
-            DATE_TRUNC('month', CAST(:end_date AS DATE))
-            + INTERVAL '1 month - 1 day'
-        )::DATE)
-    GROUP BY BTRIM(COALESCE(mt.billing_no::TEXT, ''))
+        (
+            :end_date IS NULL
+            OR mt.periode <= (
+                DATE_TRUNC('month', CAST(:end_date AS DATE))
+                + INTERVAL '1 month - 1 day'
+            )::DATE
+        )
+    GROUP BY
+        BTRIM(COALESCE(mt.billing_no::TEXT, ''))
 ),
+
 filtered_data AS (
     SELECT DISTINCT ON (p.piutang_id)
         p.piutang_id,
@@ -23210,7 +23515,8 @@ filtered_data AS (
         p.dpp,
         p.ppn,
 
-        COALESCE(pay.total_nominal_bayar, 0) AS total_nominal_bayar,
+        COALESCE(pay.total_nominal_bayar, 0)
+            AS total_nominal_bayar,
 
         COALESCE(pay.total_nominal_bayar_verified, 0)
             + COALESCE(cod.total_nominal_billing, 0)
@@ -23222,11 +23528,13 @@ filtered_data AS (
 
         COALESCE(pay.jumlah_menunggu_verifikasi, 0)
             AS jumlah_menunggu_verifikasi,
+
         COALESCE(pay.total_nominal_bayar_waiting, 0)
             AS total_menunggu_verifikasi,
 
         COALESCE(pay.jumlah_tidak_terverifikasi, 0)
             AS jumlah_tidak_terverifikasi,
+
         COALESCE(pay.total_nominal_bayar_unverified, 0)
             AS total_tidak_terverifikasi,
 
@@ -23235,97 +23543,347 @@ filtered_data AS (
             AS jumlah_terverifikasi
 
     FROM public.d_piutang p
+
     LEFT JOIN public.d_faktur_petugas fp
         ON fp.piutang_id = p.piutang_id
         AND fp.kegiatan = 'PENAGIHAN'
         AND fp.is_active = 'Y'
+
     LEFT JOIN payment_by_billing pay
-    ON pay.billing_key = BTRIM(COALESCE(p.no_billing, ''))
-LEFT JOIN cod_by_billing cod
-    ON cod.billing_key = BTRIM(COALESCE(p.no_billing, ''))
-LEFT JOIN target_by_billing target_bulan_ini
-    ON target_bulan_ini.billing_key = BTRIM(COALESCE(p.no_billing::TEXT, ''))
+        ON pay.billing_key = BTRIM(COALESCE(p.no_billing, ''))
+
+    LEFT JOIN cod_by_billing cod
+        ON cod.billing_key = BTRIM(COALESCE(p.no_billing, ''))
+
+    LEFT JOIN target_by_billing target_bulan_ini
+        ON target_bulan_ini.billing_key = BTRIM(COALESCE(p.no_billing::TEXT, ''))
+
     LEFT JOIN public.m_customer mc
         ON mc.kode_customer = p.customer
+
     LEFT JOIN public.m_referensi mr
         ON mr.kd_ref = p.cabang
         AND mr.jns_ref = 'cabang_id'
+
     LEFT JOIN public.m_user mu
         ON mu.nip = fp.nip
+
     CROSS JOIN LATERAL (
         SELECT CASE
-    WHEN COALESCE(pay.jumlah_terverifikasi, 0) > 0 THEN 'S'
-    ELSE NULL
-END AS kd_status_verifikasi
+            WHEN COALESCE(pay.jumlah_terverifikasi, 0) > 0
+                THEN 'S'
+            ELSE NULL
+        END AS kd_status_verifikasi
     ) verifikasi
+
     WHERE 1 = 1
         :condition
-    ORDER BY p.piutang_id, fp.faktur_petugas_id
+
+    ORDER BY
+        p.piutang_id,
+        fp.faktur_petugas_id
 )
+
 SELECT
     COUNT(*) AS total_faktur,
 
-    COALESCE(SUM(COALESCE(dpp, 0) + COALESCE(ppn, 0)), 0)
-        AS total_nominal_faktur,
+    COALESCE(
+        SUM(COALESCE(dpp, 0) + COALESCE(ppn, 0)),
+        0
+    ) AS total_nominal_faktur,
 
-    COUNT(CASE
-        WHEN total_nominal_bayar_verified <= 0
-         AND (COALESCE(dpp, 0) + COALESCE(ppn, 0)) > 0
-        THEN 1 END
+    COUNT(
+        CASE
+            WHEN total_nominal_bayar_verified <= 0
+             AND (COALESCE(dpp, 0) + COALESCE(ppn, 0)) > 0
+            THEN 1
+        END
     ) AS belum_dibayar,
 
-    COALESCE(SUM(CASE
-        WHEN total_nominal_bayar_verified <= 0
-        THEN GREATEST(COALESCE(dpp, 0) + COALESCE(ppn, 0), 0)
-        ELSE 0 END
-    ), 0) AS nominal_belum_dibayar,
+    COALESCE(
+        SUM(
+            CASE
+                WHEN total_nominal_bayar_verified <= 0
+                THEN GREATEST(
+                    COALESCE(dpp, 0) + COALESCE(ppn, 0),
+                    0
+                )
+                ELSE 0
+            END
+        ),
+        0
+    ) AS nominal_belum_dibayar,
 
     COALESCE(SUM(jumlah_menunggu_verifikasi), 0)
         AS total_data_menunggu_verifikasi,
+
     COALESCE(SUM(total_menunggu_verifikasi), 0)
         AS total_collections_menunggu_verifikasi,
 
     COALESCE(SUM(jumlah_tidak_terverifikasi), 0)
         AS total_data_tidak_terverifikasi,
+
     COALESCE(SUM(total_tidak_terverifikasi), 0)
         AS total_collections_tidak_terverifikasi,
 
     COALESCE(SUM(jumlah_terverifikasi), 0)
         AS total_data_terverifikasi,
+
     COALESCE(SUM(total_terverifikasi), 0)
         AS total_collections_terverifikasi,
 
-    COALESCE(SUM(GREATEST(
-        (COALESCE(dpp, 0) + COALESCE(ppn, 0))
-        - total_nominal_bayar_verified,
+    COALESCE(
+        SUM(
+            GREATEST(
+                (COALESCE(dpp, 0) + COALESCE(ppn, 0))
+                - total_nominal_bayar_verified,
+                0
+            )
+        ),
         0
-    )), 0) AS total_saldo_piutang,
+    ) AS total_saldo_piutang,
 
-    COALESCE((
-        SELECT
-            SUM(COALESCE(dp_lain.sisa_penerimaan, 0))
-        FROM public.d_penerimaan_lain dp_lain
-        WHERE
-            (
-                :role_cabang IS NULL
-                OR dp_lain.cabang_id = :role_cabang
-            )
-    ), 0) AS total_penerimaan_lain,
+    COALESCE(
+        (
+            SELECT
+                SUM(COALESCE(dp_lain.sisa_penerimaan, 0))
+            FROM public.d_penerimaan_lain dp_lain
+            WHERE
+                (
+                    :role_cabang IS NULL
+                    OR dp_lain.cabang_id = :role_cabang
+                )
+        ),
+        0
+    ) AS total_penerimaan_lain,
 
-    COALESCE((
-        SELECT
-            COUNT(*)
-        FROM public.d_penerimaan_lain dp_lain
-        WHERE
-            (
-                :role_cabang IS NULL
-                OR dp_lain.cabang_id = :role_cabang
-            )
-    ), 0)::INTEGER AS total_data_penerimaan_lain
+    COALESCE(
+        (
+            SELECT
+                COUNT(*)
+            FROM public.d_penerimaan_lain dp_lain
+            WHERE
+                (
+                    :role_cabang IS NULL
+                    OR dp_lain.cabang_id = :role_cabang
+                )
+        ),
+        0
+    )::INTEGER AS total_data_penerimaan_lain
 
 FROM filtered_data
-
 `;
+// query.summaryDataBayarFaktur = `
+// WITH status_by_payment AS (
+//     SELECT
+//         ds.foreign_id AS pembayaran_id,
+//         BOOL_OR(ds.kd_status = 'S') AS is_verified,
+//         TRUE AS has_status
+//     FROM public.d_status ds
+//     WHERE ds.kegiatan = 'PENAGIHAN'
+//     GROUP BY ds.foreign_id
+// ),
+// payment_by_billing AS (
+//     SELECT
+//         BTRIM(COALESCE(dp.no_billing, '')) AS billing_key,
+
+//         SUM(COALESCE(dp.nominal_bayar, 0)) AS total_nominal_bayar,
+
+//         SUM(
+//             CASE WHEN COALESCE(sp.is_verified, FALSE)
+//                 THEN COALESCE(dp.nominal_bayar, 0) ELSE 0 END
+//         ) AS total_nominal_bayar_verified,
+
+//         SUM(
+//             CASE WHEN NOT COALESCE(sp.has_status, FALSE)
+//                 THEN COALESCE(dp.nominal_bayar, 0) ELSE 0 END
+//         ) AS total_nominal_bayar_waiting,
+
+//         SUM(
+//             CASE WHEN COALESCE(sp.has_status, FALSE)
+//                        AND NOT COALESCE(sp.is_verified, FALSE)
+//                 THEN COALESCE(dp.nominal_bayar, 0) ELSE 0 END
+//         ) AS total_nominal_bayar_unverified,
+
+//         COUNT(DISTINCT CASE
+//             WHEN COALESCE(sp.is_verified, FALSE)
+//             THEN dp.pembayaran_id END
+//         ) AS jumlah_terverifikasi,
+
+//         COUNT(DISTINCT CASE
+//             WHEN NOT COALESCE(sp.has_status, FALSE)
+//             THEN dp.pembayaran_id END
+//         ) AS jumlah_menunggu_verifikasi,
+
+//         COUNT(DISTINCT CASE
+//             WHEN COALESCE(sp.has_status, FALSE)
+//                  AND NOT COALESCE(sp.is_verified, FALSE)
+//             THEN dp.pembayaran_id END
+//         ) AS jumlah_tidak_terverifikasi,
+
+//         SUM(
+//             CASE
+//                 WHEN COALESCE(sp.is_verified, FALSE)
+//                  AND (:start_date IS NULL OR dp.tanggal_pembayaran >= CAST(:start_date AS DATE))
+//                  AND (:end_date IS NULL OR dp.tanggal_pembayaran < CAST(:end_date AS DATE) + INTERVAL '1 day')
+//                 THEN COALESCE(dp.nominal_bayar, 0)
+//                 ELSE 0
+//             END
+//         ) AS total_collections_bulan_ini
+
+//     FROM public.d_pembayaran dp
+//     LEFT JOIN status_by_payment sp
+//         ON sp.pembayaran_id = dp.pembayaran_id
+//     GROUP BY BTRIM(COALESCE(dp.no_billing, ''))
+// ),
+// cod_by_billing AS (
+//     SELECT
+//         BTRIM(COALESCE(dc.no_billing, '')) AS billing_key,
+//         SUM(COALESCE(dc.nominal_billing, 0)) AS total_nominal_billing,
+//         COUNT(*) AS jumlah_cod
+//     FROM public.d_cod dc
+//     GROUP BY BTRIM(COALESCE(dc.no_billing, ''))
+// ),
+// target_by_billing AS (
+//     SELECT
+//         BTRIM(COALESCE(mt.billing_no::TEXT, '')) AS billing_key,
+//         SUM(COALESCE(mt.target_cabang, 0)) AS total_target_bulan_ini
+//     FROM public.m_target mt
+//     WHERE
+//         (:start_date IS NULL OR mt.periode >= (
+//             DATE_TRUNC('month', CAST(:start_date AS DATE))
+//             + INTERVAL '1 month - 1 day'
+//         )::DATE)
+//         AND
+//         (:end_date IS NULL OR mt.periode <= (
+//             DATE_TRUNC('month', CAST(:end_date AS DATE))
+//             + INTERVAL '1 month - 1 day'
+//         )::DATE)
+//     GROUP BY BTRIM(COALESCE(mt.billing_no::TEXT, ''))
+// ),
+// filtered_data AS (
+//     SELECT DISTINCT ON (p.piutang_id)
+//         p.piutang_id,
+//         p.no_billing,
+//         p.dpp,
+//         p.ppn,
+
+//         COALESCE(pay.total_nominal_bayar, 0) AS total_nominal_bayar,
+
+//         COALESCE(pay.total_nominal_bayar_verified, 0)
+//             + COALESCE(cod.total_nominal_billing, 0)
+//             AS total_nominal_bayar_verified,
+
+//         COALESCE(pay.total_nominal_bayar_verified, 0)
+//             + COALESCE(cod.total_nominal_billing, 0)
+//             AS total_terverifikasi,
+
+//         COALESCE(pay.jumlah_menunggu_verifikasi, 0)
+//             AS jumlah_menunggu_verifikasi,
+//         COALESCE(pay.total_nominal_bayar_waiting, 0)
+//             AS total_menunggu_verifikasi,
+
+//         COALESCE(pay.jumlah_tidak_terverifikasi, 0)
+//             AS jumlah_tidak_terverifikasi,
+//         COALESCE(pay.total_nominal_bayar_unverified, 0)
+//             AS total_tidak_terverifikasi,
+
+//         COALESCE(pay.jumlah_terverifikasi, 0)
+//             + COALESCE(cod.jumlah_cod, 0)
+//             AS jumlah_terverifikasi
+
+//     FROM public.d_piutang p
+//     LEFT JOIN public.d_faktur_petugas fp
+//         ON fp.piutang_id = p.piutang_id
+//         AND fp.kegiatan = 'PENAGIHAN'
+//         AND fp.is_active = 'Y'
+//     LEFT JOIN payment_by_billing pay
+//     ON pay.billing_key = BTRIM(COALESCE(p.no_billing, ''))
+// LEFT JOIN cod_by_billing cod
+//     ON cod.billing_key = BTRIM(COALESCE(p.no_billing, ''))
+// LEFT JOIN target_by_billing target_bulan_ini
+//     ON target_bulan_ini.billing_key = BTRIM(COALESCE(p.no_billing::TEXT, ''))
+//     LEFT JOIN public.m_customer mc
+//         ON mc.kode_customer = p.customer
+//     LEFT JOIN public.m_referensi mr
+//         ON mr.kd_ref = p.cabang
+//         AND mr.jns_ref = 'cabang_id'
+//     LEFT JOIN public.m_user mu
+//         ON mu.nip = fp.nip
+//     CROSS JOIN LATERAL (
+//         SELECT CASE
+//     WHEN COALESCE(pay.jumlah_terverifikasi, 0) > 0 THEN 'S'
+//     ELSE NULL
+// END AS kd_status_verifikasi
+//     ) verifikasi
+//     WHERE 1 = 1
+//         :condition
+//     ORDER BY p.piutang_id, fp.faktur_petugas_id
+// )
+// SELECT
+//     COUNT(*) AS total_faktur,
+
+//     COALESCE(SUM(COALESCE(dpp, 0) + COALESCE(ppn, 0)), 0)
+//         AS total_nominal_faktur,
+
+//     COUNT(CASE
+//         WHEN total_nominal_bayar_verified <= 0
+//          AND (COALESCE(dpp, 0) + COALESCE(ppn, 0)) > 0
+//         THEN 1 END
+//     ) AS belum_dibayar,
+
+//     COALESCE(SUM(CASE
+//         WHEN total_nominal_bayar_verified <= 0
+//         THEN GREATEST(COALESCE(dpp, 0) + COALESCE(ppn, 0), 0)
+//         ELSE 0 END
+//     ), 0) AS nominal_belum_dibayar,
+
+//     COALESCE(SUM(jumlah_menunggu_verifikasi), 0)
+//         AS total_data_menunggu_verifikasi,
+//     COALESCE(SUM(total_menunggu_verifikasi), 0)
+//         AS total_collections_menunggu_verifikasi,
+
+//     COALESCE(SUM(jumlah_tidak_terverifikasi), 0)
+//         AS total_data_tidak_terverifikasi,
+//     COALESCE(SUM(total_tidak_terverifikasi), 0)
+//         AS total_collections_tidak_terverifikasi,
+
+//     COALESCE(SUM(jumlah_terverifikasi), 0)
+//         AS total_data_terverifikasi,
+//     COALESCE(SUM(total_terverifikasi), 0)
+//         AS total_collections_terverifikasi,
+
+//     COALESCE(SUM(GREATEST(
+//         (COALESCE(dpp, 0) + COALESCE(ppn, 0))
+//         - total_nominal_bayar_verified,
+//         0
+//     )), 0) AS total_saldo_piutang,
+
+//     COALESCE((
+//         SELECT
+//             SUM(COALESCE(dp_lain.sisa_penerimaan, 0))
+//         FROM public.d_penerimaan_lain dp_lain
+//         WHERE
+//             (
+//                 :role_cabang IS NULL
+//                 OR dp_lain.cabang_id = :role_cabang
+//             )
+//     ), 0) AS total_penerimaan_lain,
+
+//     COALESCE((
+//         SELECT
+//             COUNT(*)
+//         FROM public.d_penerimaan_lain dp_lain
+//         WHERE
+//             (
+//                 :role_cabang IS NULL
+//                 OR dp_lain.cabang_id = :role_cabang
+//             )
+//     ), 0)::INTEGER AS total_data_penerimaan_lain
+
+// FROM filtered_data
+
+// `;
 
 // query.getHistoryPembayaranBayarFaktur = `
 //     SELECT
@@ -23407,7 +23965,9 @@ query.getHistoryPembayaranBayarFaktur = `
         TO_CHAR(
             ds.created_at,
             'DD/MM/YYYY HH24:MI:SS'
-        ) AS tanggal_verifikasi
+        ) AS tanggal_verifikasi,
+        ds.created_by AS created_by,
+        ds.role_user
 
     FROM public.d_pembayaran dp
 
@@ -23415,8 +23975,14 @@ query.getHistoryPembayaranBayarFaktur = `
         SELECT
             ds1.kd_status,
             ds1.keterangan,
-            ds1.created_at
-        FROM public.d_status ds1
+            ds1.created_at,
+            ds1.created_by,
+            mr.ur_ref AS role_user  
+        FROM public.d_status ds1 
+            LEFT JOIN public.m_role_user mru 
+            ON mru.role_user_id = ds1.role_user_id 
+            LEFT JOIN public.m_referensi mr
+            ON mr.kd_ref = mru.role_id AND mr.jns_ref = 'role_id'
         WHERE ds1.foreign_id = dp.pembayaran_id
             AND ds1.kegiatan = 'PENAGIHAN'
         ORDER BY
@@ -23438,7 +24004,9 @@ query.getHistoryPembayaranBayarFaktur = `
         '-' AS kd_status,
         '-' AS status_verifikasi,
         '-' AS keterangan,
-        NULL AS tanggal_verifikasi
+        NULL AS tanggal_verifikasi,
+        dc.created_by AS created_by,
+        '' AS role_user 
 
     FROM public.d_cod dc
 
