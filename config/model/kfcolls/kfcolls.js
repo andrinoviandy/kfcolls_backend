@@ -4323,6 +4323,10 @@ exports.D_COD = db.define('d_cod',
         updated_by: {
             type: DataTypes.STRING,
             field: 'updated_by'
+        },
+        cabang_id: {
+            type: DataTypes.STRING,
+            field: 'cabang_id'
         }
     }, {
     schema: 'public',

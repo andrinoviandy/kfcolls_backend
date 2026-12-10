@@ -4513,12 +4513,7 @@ exports.getListDataCod = async ({
 
         if (['02', '03'].includes(roleId)) {
             condition += `
-                AND EXISTS (
-                    SELECT 1
-                    FROM public.d_piutang p
-                    WHERE p.no_billing = cod.no_billing
-                        AND p.cabang = :role_cabang
-                )
+                AND cod.cabang_id = :role_cabang
             `;
 
             filterReplacements.role_cabang =
@@ -4611,7 +4606,8 @@ exports.insertDataCod = async (payload) => {
         no_billing: payload?.no_billing,
         tanggal_pelunasan: payload?.tanggal_pelunasan || null,
         nominal_billing: payload?.nominal_billing ?? 0,
-        created_by: payload?.created_by || null
+        created_by: payload?.created_by || null,
+        cabang_id: payload?.dataUser?.cabang_id || null,
     });
 };
 

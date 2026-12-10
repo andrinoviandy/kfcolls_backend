@@ -745,7 +745,8 @@ exports.insertDataCod = async (req, res) => {
     try {
         const result = await serviceMain.insertDataCod({
             ...req.body,
-            created_by: req?.user?.nama
+            created_by: req?.user?.nama,
+            dataUser: req?.user
         })
         res.status(statusCode.success).json(successMessage(result))
     } catch (error) {
