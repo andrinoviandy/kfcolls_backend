@@ -9840,7 +9840,7 @@ exports.getDataBayarFaktur = async (params = {}) => {
 
             if (filteredVerificationValues.includes('VERIFIED')) {
                 verificationConditions.push(`
-                    verifikasi.kd_status_verifikasi = 'S'
+                    COALESCE(pay.jumlah_terverifikasi, 0) > 0
                 `);
             }
 
@@ -9850,7 +9850,7 @@ exports.getDataBayarFaktur = async (params = {}) => {
                 )
             ) {
                 verificationConditions.push(`
-                    verifikasi.kd_status_verifikasi IS NULL
+                    COALESCE(pay.jumlah_terverifikasi, 0) = 0
                 `);
             }
 
