@@ -25742,7 +25742,7 @@ query.getDataLaporan = `
         p.total_dibayar_hitung AS dibayar,
         p.saldo_piutang_hitung AS outstanding,
 
-        p.aging,
+        (CURRENT_DATE - p.jatuh_tempo::DATE) AS aging,
         p.status_piutang,
 
         -- =============================================
