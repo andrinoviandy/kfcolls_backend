@@ -5819,11 +5819,11 @@ exports.getDataVerifikasiPembayaran = async (params = {}) => {
                     AND dp.metode_pembayaran = 'BIAYA_LAIN'
                 `;
             }
-            if (['03'].includes(roleId)) {
-                condition += `
-                    AND dp.metode_pembayaran != 'BIAYA_LAIN'
-                `;
-            }
+            // if (['03'].includes(roleId)) {
+            //     condition += `
+            //         AND dp.metode_pembayaran != 'BIAYA_LAIN'
+            //     `;
+            // }
 
             bind.role_cabang = params?.dataUser?.cabang_id;
         }
