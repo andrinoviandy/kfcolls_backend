@@ -25840,10 +25840,15 @@ query.getDataLaporan = `
         p.created_by,
         p.created_at,
         p.updated_by,
-        p.updated_at
+        p.updated_at,
+        mr1.ur_ref AS nama_channel
 
     FROM piutang_data p
 
+    LEFT JOIN M_REFERENSI mr1
+        ON mr1.kd_ref = p.channel_id
+        AND mr1.jns_ref = 'channel_id'
+        
     LEFT JOIN m_user mu 
         ON mu.kode_sales = p.sales
 

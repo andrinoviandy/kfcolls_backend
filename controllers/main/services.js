@@ -12653,6 +12653,253 @@ exports.getDataPenerimaanLain = async (params) => {
     }
 };
 
+// exports.getDataLaporan = async (params) => {
+//     try {
+//         // =============================================
+//         // HELPER NORMALISASI FILTER
+//         // =============================================
+//         const normalizeFilterValues = (value) => {
+//             const values = Array.isArray(value) ? value : [value];
+
+//             return values
+//                 .filter(
+//                     (item) =>
+//                         item !== undefined &&
+//                         item !== null &&
+//                         String(item).trim() !== ''
+//                 )
+//                 .map((item) => String(item).trim())
+//                 .filter(Boolean);
+//         };
+
+//         const page = Math.max(1, parseInt(params?.page, 10) || 1);
+//         const limit = Math.max(1, parseInt(params?.limit, 10) || 10);
+//         const offset = (page - 1) * limit;
+
+//         const keyword = String(params?.keyword || '').trim();
+
+//         const salesOffices = normalizeFilterValues(
+//             params?.sales_office ?? params?.['sales_office[]']
+//         );
+
+//         const customers = normalizeFilterValues(
+//             params?.customer ?? params?.['customer[]']
+//         );
+
+//         const principles = normalizeFilterValues(
+//             params?.principle ?? params?.['principle[]']
+//         );
+
+//         const status = String(params?.status || 'ALL').trim();
+//         const startDate = String(params?.start_date || '').trim();
+//         const endDate = String(params?.end_date || '').trim();
+
+//         // =============================================
+//         // FILTER DINAMIS
+//         // =============================================
+//         let condition = '';
+//         const filterBind = {};
+
+//         // FILTER ROLE CABANG
+//         const roleId = String(params?.dataUser?.role_id || '');
+
+//         if (['02', '03'].includes(roleId)) {
+//             condition += ` AND p.cabang = :role_cabang `;
+//             filterBind.role_cabang = params?.dataUser?.cabang_id;
+//         }
+
+//         // =============================================
+//         // FILTER KEYWORD
+//         // =============================================
+//         if (keyword) {
+//             condition += `
+//                 AND (
+//                     p.no_faktur ILIKE :keyword
+//                     OR p.no_billing ILIKE :keyword
+//                     OR p.document_type ILIKE :keyword
+//                     OR p.customer ILIKE :keyword
+//                     OR p.sales ILIKE :keyword
+//                     OR p.nama_sales ILIKE :keyword
+//                     OR p.cabang ILIKE :keyword
+//                     OR p.posting_date::TEXT ILIKE :keyword
+//                     OR p.jatuh_tempo::TEXT ILIKE :keyword
+//                     OR p.dpp::TEXT ILIKE :keyword
+//                     OR p.ppn::TEXT ILIKE :keyword
+//                     OR p.pph::TEXT ILIKE :keyword
+//                     OR p.total_dibayar_hitung::TEXT ILIKE :keyword
+//                     OR p.saldo_piutang_hitung::TEXT ILIKE :keyword
+//                     OR p.aging::TEXT ILIKE :keyword
+
+//                     OR EXISTS (
+//                         SELECT 1
+//                         FROM public.m_customer mc_keyword
+//                         WHERE mc_keyword.kode_customer = p.customer
+//                             AND mc_keyword.name ILIKE :keyword
+//                     )
+
+//                     OR EXISTS (
+//                         SELECT 1
+//                         FROM public.m_referensi mr_keyword
+//                         WHERE mr_keyword.kd_ref = p.cabang
+//                             AND mr_keyword.jns_ref = 'cabang_id'
+//                             AND mr_keyword.ur_ref ILIKE :keyword
+//                     )
+//                 )
+//             `;
+
+//             filterBind.keyword = `%${keyword}%`;
+//         }
+
+//         // =============================================
+//         // FILTER SALES OFFICE / CABANG
+//         // =============================================
+//         if (
+//             salesOffices.length > 0 &&
+//             !salesOffices.some((item) => item.toUpperCase() === 'ALL')
+//         ) {
+//             condition += ` AND p.cabang IN (:sales_offices) `;
+//             filterBind.sales_offices = salesOffices;
+//         }
+
+//         // =============================================
+//         // FILTER CUSTOMER
+//         // =============================================
+//         if (
+//             customers.length > 0 &&
+//             !customers.some((item) => item.toUpperCase() === 'ALL')
+//         ) {
+//             condition += ` AND p.customer IN (:customers) `;
+//             filterBind.customers = customers;
+//         }
+
+//         // =============================================
+//         // FILTER STATUS PIUTANG
+//         // =============================================
+//         if (status && status.toUpperCase() !== 'ALL') {
+//             condition += `
+//                 AND UPPER(COALESCE(p.status_piutang, '')) = UPPER(:status)
+//             `;
+
+//             filterBind.status = status;
+//         }
+
+//         // =============================================
+//         // FILTER PRINCIPLE
+//         // =============================================
+//         if (
+//             principles.length > 0 &&
+//             !principles.some((item) => item.toUpperCase() === 'ALL')
+//         ) {
+//             condition += ` AND EXISTS (
+//                     SELECT 1
+//                     FROM public.m_principle mp_keyword
+//                     LEFT JOIN public.d_penjualan dd
+//                         ON dd.principle = mp_keyword.principle
+//                     JOIN public.d_piutang dpp
+//                         ON dpp.no_billing = dd.billing_no
+//                     WHERE dpp.piutang_id = p.piutang_id
+//                       AND mp_keyword.principle IN (:principles)
+//                 ) `;
+//             filterBind.principles = principles;
+//         }
+
+//         // =============================================
+//         // FILTER TANGGAL MULAI
+//         // =============================================
+//         if (startDate) {
+//             condition += `
+//                 AND p.posting_date >= CAST(:start_date AS DATE)
+//             `;
+
+//             filterBind.start_date = startDate;
+//         }
+
+//         // =============================================
+//         // FILTER TANGGAL SELESAI
+//         // =============================================
+//         if (endDate) {
+//             condition += `
+//                 AND p.posting_date < CAST(:end_date AS DATE) + INTERVAL '1 day'
+//             `;
+
+//             filterBind.end_date = endDate;
+//         }
+
+//         // =============================================
+//         // SIAPKAN QUERY
+//         // =============================================
+//         const replacements = { ...filterBind };
+
+//         const listQuery = query.getDataLaporan
+//             .replace(/:condition/g, condition);
+
+//         const countQuery = query.countDataLaporan
+//             .replace(/:condition/g, condition);
+
+//         const summaryQuery = query.summaryDataLaporan
+//             .replace(/:condition/g, condition);
+
+//         // =============================================
+//         // EKSEKUSI PARALEL
+//         // =============================================
+//         const [listData, countData, summaryResult] = await Promise.all([
+//             db.query(listQuery, {
+//                 replacements: {
+//                     ...replacements,
+//                     limit,
+//                     offset
+//                 },
+//                 type: db.QueryTypes.SELECT
+//             }),
+
+//             db.query(countQuery, {
+//                 replacements,
+//                 type: db.QueryTypes.SELECT
+//             }),
+
+//             db.query(summaryQuery, {
+//                 replacements,
+//                 type: db.QueryTypes.SELECT
+//             })
+//         ]);
+
+//         // =============================================
+//         // TOTAL DATA
+//         // =============================================
+//         const totalData = Number(countData?.[0]?.total || 0);
+//         const totalHalaman = Math.ceil(totalData / limit);
+
+//         // =============================================
+//         // SUMMARY
+//         // =============================================
+//         const summary = summaryResult?.[0] || {
+//             total_piutang: 0,
+//             sudah_dibayar: 0,
+//             outstanding: 0,
+//             outstanding_count: 0,
+//             belum_lunas_count: 0,
+//             lunas_count: 0,
+//             akan_jatuh_tempo_amount: 0,
+//             akan_jatuh_tempo_count: 0,
+//             sudah_jatuh_tempo_amount: 0,
+//             sudah_jatuh_tempo_count: 0,
+//             total_data: 0
+//         };
+
+//         return {
+//             total_data: totalData,
+//             total_halaman: totalHalaman,
+//             limit,
+//             page,
+//             list_data: listData,
+//             summary
+//         };
+
+//     } catch (error) {
+//         console.error('ERROR SERVICE GET DATA LAPORAN:', error);
+//         throw error;
+//     }
+// };
 exports.getDataLaporan = async (params) => {
     try {
         // =============================================
@@ -12686,6 +12933,11 @@ exports.getDataLaporan = async (params) => {
             params?.customer ?? params?.['customer[]']
         );
 
+        // FILTER CHANNEL
+        const channels = normalizeFilterValues(
+            params?.channel ?? params?.['channel[]']
+        );
+
         const principles = normalizeFilterValues(
             params?.principle ?? params?.['principle[]']
         );
@@ -12700,7 +12952,9 @@ exports.getDataLaporan = async (params) => {
         let condition = '';
         const filterBind = {};
 
+        // =============================================
         // FILTER ROLE CABANG
+        // =============================================
         const roleId = String(params?.dataUser?.role_id || '');
 
         if (['02', '03'].includes(roleId)) {
@@ -12773,6 +13027,17 @@ exports.getDataLaporan = async (params) => {
         }
 
         // =============================================
+        // FILTER CHANNEL
+        // =============================================
+        if (
+            channels.length > 0 &&
+            !channels.some((item) => item.toUpperCase() === 'ALL')
+        ) {
+            condition += ` AND p.channel_id IN (:channels) `;
+            filterBind.channels = channels;
+        }
+
+        // =============================================
         // FILTER STATUS PIUTANG
         // =============================================
         if (status && status.toUpperCase() !== 'ALL') {
@@ -12790,7 +13055,8 @@ exports.getDataLaporan = async (params) => {
             principles.length > 0 &&
             !principles.some((item) => item.toUpperCase() === 'ALL')
         ) {
-            condition += ` AND EXISTS (
+            condition += `
+                AND EXISTS (
                     SELECT 1
                     FROM public.m_principle mp_keyword
                     LEFT JOIN public.d_penjualan dd
@@ -12799,7 +13065,9 @@ exports.getDataLaporan = async (params) => {
                         ON dpp.no_billing = dd.billing_no
                     WHERE dpp.piutang_id = p.piutang_id
                       AND mp_keyword.principle IN (:principles)
-                ) `;
+                )
+            `;
+
             filterBind.principles = principles;
         }
 
