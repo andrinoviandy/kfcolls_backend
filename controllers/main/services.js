@@ -9633,11 +9633,11 @@ exports.getDataBayarFaktur = async (params = {}) => {
                 AND p.cabang = :role_cabang
             `;
 
-            if (['02'].includes(roleId)) {
-                condition += `
-                    AND EXISTS (SELECT 1 FROM d_pembayaran dpp where dpp.no_billing = p.no_billing AND dpp.metode_pembayaran = 'BIAYA_LAIN')
-                `;
-            }
+            // if (['02'].includes(roleId)) {
+            //     condition += `
+            //         AND EXISTS (SELECT 1 FROM d_pembayaran dpp where dpp.no_billing = p.no_billing AND dpp.metode_pembayaran = 'BIAYA_LAIN')
+            //     `;
+            // }
             // if (['03'].includes(roleId)) {
             //     condition += `
             //         AND EXISTS (SELECT 1 FROM d_pembayaran dpp where dpp.no_billing = p.no_billing AND dpp.metode_pembayaran != 'BIAYA_LAIN')
