@@ -15815,16 +15815,122 @@ exports.getCollectionByMetodePembayaranDashboard = async (
         throw error;
     }
 };
-// =====================================================
-// 4. SALES OPEN INVOICE
-// =====================================================
+
+// exports.getDetailPiutangDashboard = async (params = {}) => {
+//     try {
+//         const filters = prepareFilters({
+//             ...params,
+//             tanggal_mulai: params.tanggal_mulai ?? null,
+//             tanggal_akhir: params.tanggal_akhir ?? null
+//         });
+
+//         const page = Math.max(
+//             1,
+//             Number.parseInt(params.page, 10) || 1
+//         );
+
+//         const limit = Math.min(
+//             100,
+//             Math.max(
+//                 1,
+//                 Number.parseInt(params.limit, 10) || 10
+//             )
+//         );
+
+//         const offset = (page - 1) * limit;
+
+//         const replacements = {
+//             ...filters,
+//             limit,
+//             offset
+//         };
+
+//         const [
+//             listData,
+//             countData,
+//             summaryData
+//         ] = await Promise.all([
+//             runSelect(
+//                 query.getDetailPiutangDashboard,
+//                 replacements
+//             ),
+//             runSelect(
+//                 query.countDetailPiutangDashboard,
+//                 filters
+//             ),
+//             runSelect(
+//                 query.getSummaryDetailPiutangDashboard,
+//                 filters
+//             )
+//         ]);
+
+//         const totalData = Number(
+//             countData?.[0]?.total_data || 0
+//         );
+
+//         const summaryRow = summaryData?.[0] || {};
+
+//         const aging = Array.from(
+//             { length: 7 },
+//             (_, index) =>
+//                 Number(summaryRow[`aging_${index}`] || 0)
+//         );
+
+//         const totalOutstanding = Number(
+//             summaryRow.total_outstanding ??
+//             aging.reduce(
+//                 (sum, value) => sum + value,
+//                 0
+//             )
+//         );
+
+//         return {
+//             list_data: Array.isArray(listData)
+//                 ? listData
+//                 : [],
+//             total_data: totalData,
+//             total_halaman: Math.ceil(totalData / limit),
+//             page,
+//             limit,
+//             summary: {
+//                 aging,
+//                 aging_0: aging[0],
+//                 aging_1: aging[1],
+//                 aging_2: aging[2],
+//                 aging_3: aging[3],
+//                 aging_4: aging[4],
+//                 aging_5: aging[5],
+//                 aging_6: aging[6],
+//                 total_outstanding: totalOutstanding
+//             }
+//         };
+//     } catch (error) {
+//         console.error(
+//             'ERROR SERVICE GET DETAIL PIUTANG DASHBOARD:',
+//             error
+//         );
+//         throw error;
+//     }
+// };
 
 exports.getDetailPiutangDashboard = async (params = {}) => {
     try {
+        const tanggalAkhir = params.tanggal_akhir ?? null;
+
+        if (
+            tanggalAkhir !== null &&
+            tanggalAkhir !== '' &&
+            Number.isNaN(Date.parse(tanggalAkhir))
+        ) {
+            throw new Error(
+                'Format tanggal_akhir tidak valid. Gunakan YYYY-MM-DD.'
+            );
+        }
+
         const filters = prepareFilters({
             ...params,
             tanggal_mulai: params.tanggal_mulai ?? null,
-            tanggal_akhir: params.tanggal_akhir ?? null
+            tanggal_akhir: tanggalAkhir || null
         });
 
         const page = Math.max(
@@ -15848,11 +15954,7 @@ exports.getDetailPiutangDashboard = async (params = {}) => {
             offset
         };
 
-        const [
-            listData,
-            countData,
-            summaryData
-        ] = await Promise.all([
+        const [listData, countData, summaryData] = await Promise.all([
             runSelect(
                 query.getDetailPiutangDashboard,
                 replacements
@@ -15875,27 +15977,27 @@ exports.getDetailPiutangDashboard = async (params = {}) => {
 
         const aging = Array.from(
             { length: 7 },
-            (_, index) =>
-                Number(summaryRow[`aging_${index}`] || 0)
+            (_, index) => Number(summaryRow[`aging_${index}`] || 0)
         );
+
+        const belumJto = Number(summaryRow.belum_jto || 0);
 
         const totalOutstanding = Number(
             summaryRow.total_outstanding ??
-            aging.reduce(
-                (sum, value) => sum + value,
-                0
+            (
+                belumJto +
+                aging.reduce((sum, value) => sum + value, 0)
             )
         );
 
         return {
-            list_data: Array.isArray(listData)
-                ? listData
-                : [],
+            list_data: Array.isArray(listData) ? listData : [],
             total_data: totalData,
             total_halaman: Math.ceil(totalData / limit),
             page,
             limit,
             summary: {
+                belum_jto: belumJto,
                 aging,
                 aging_0: aging[0],
                 aging_1: aging[1],
