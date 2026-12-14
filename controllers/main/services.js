@@ -15366,19 +15366,156 @@ exports.getTrendPencairanPiutang = async (params) => {
 // 3. DETAIL PIUTANG
 // =====================================================
 
+// piutang jatuh tempo dari bulan tanggal akhir
+// exports.getDashboardCard1 = async (params = {}) => {
+//     try {
+
+//         // =====================================================
+//         // FILTER CABANG BERDASARKAN ROLE
+//         // =====================================================
+//         const roleId = String(params?.dataUser?.role_id || '').trim();
+
+//         const roleCabangEnabled = ['02', '03', '04'].includes(roleId);
+
+//         const roleCabang = roleCabangEnabled
+//             ? params?.dataUser?.cabang_id || null
+//             : null;
+//         // =====================================================
+//         // NORMALIZE FILTER
+//         // =====================================================
+//         const normalizeValues = (...values) => {
+//             const raw = values.find(value => {
+//                 if (value === undefined || value === null || value === '') {
+//                     return false;
+//                 }
+
+//                 if (Array.isArray(value) && value.length === 0) {
+//                     return false;
+//                 }
+
+//                 return true;
+//             });
+
+//             if (raw === undefined) return [];
+
+//             const items = Array.isArray(raw)
+//                 ? raw
+//                 : String(raw).split(',');
+
+//             return items
+//                 .flatMap(item => String(item).split(','))
+//                 .map(item => item.trim())
+//                 .filter(Boolean);
+//         };
+
+//         const isAllSelected = values =>
+//             values.length === 0 ||
+//             values.some(value => value.toUpperCase() === 'ALL');
+
+//         // =====================================================
+//         // FILTER CABANG
+//         // =====================================================
+//         const cabang = normalizeValues(
+//             params.cabang,
+//             params['cabang[]'],
+//             params.sales_office,
+//             params['sales_office[]']
+//         );
+
+//         // =====================================================
+//         // FILTER PRINCIPAL
+//         // =====================================================
+//         const principal = normalizeValues(
+//             params.principal,
+//             params['principal[]'],
+//             params.principal_id,
+//             params['principal_id[]']
+//         );
+
+//         // =====================================================
+//         // FILTER CHANNEL
+//         // =====================================================
+//         const channel = normalizeValues(
+//             params.channel,
+//             params['channel[]'],
+//             params.channel_id,
+//             params['channel_id[]']
+//         );
+
+//         // =====================================================
+//         // FILTER CUSTOMER
+//         // =====================================================
+//         const customer = normalizeValues(
+//             params.customer,
+//             params['customer[]']
+//         );
+
+//         // =====================================================
+//         // STATUS FILTER
+//         // =====================================================
+//         const cabangAll = isAllSelected(cabang);
+//         const principalAll = isAllSelected(principal);
+//         const channelAll = isAllSelected(channel);
+//         const customerAll = isAllSelected(customer);
+
+//         // =====================================================
+//         // FILTER TANGGAL
+//         // =====================================================
+//         const tanggalAkhir = String(
+//             params.tanggal_akhir ||
+//             params.end_date ||
+//             params.endDate ||
+//             params.tanggal ||
+//             ''
+//         ).trim() || null;
+
+//         // =====================================================
+//         // QUERY REPLACEMENTS
+//         // =====================================================
+//         const filters = {
+//             cabang: cabangAll ? ['__NO_FILTER_MATCH__'] : cabang,
+//             principal: principalAll ? ['__NO_FILTER_MATCH__'] : principal,
+//             channel: channelAll ? ['__NO_FILTER_MATCH__'] : channel,
+//             customer: customerAll ? ['__NO_FILTER_MATCH__'] : customer,
+
+//             cabang_all: cabangAll,
+//             principal_all: principalAll,
+//             channel_all: channelAll,
+//             customer_all: customerAll,
+
+//             tanggal_akhir: tanggalAkhir,
+//             // FILTER ROLE
+//             role_cabang_enabled: roleCabangEnabled,
+//             role_cabang: roleCabang
+//         };
+
+//         // =====================================================
+//         // EXECUTE QUERY
+//         // Data dasar dibaca dari Materialized View.
+//         // Filter tetap dinamis sesuai request frontend.
+//         // =====================================================
+//         return await db.query(query.getDashboardCard1, {
+//             replacements: filters,
+//             type: db.QueryTypes.SELECT,
+//         });
+
+//     } catch (error) {
+//         console.error('ERROR SERVICE GET DASHBOARD CARD 1:', error);
+//         throw error;
+//     }
+// };
 exports.getDashboardCard1 = async (params = {}) => {
     try {
-
         // =====================================================
         // FILTER CABANG BERDASARKAN ROLE
         // =====================================================
         const roleId = String(params?.dataUser?.role_id || '').trim();
-
         const roleCabangEnabled = ['02', '03', '04'].includes(roleId);
 
         const roleCabang = roleCabangEnabled
             ? params?.dataUser?.cabang_id || null
             : null;
+
         // =====================================================
         // NORMALIZE FILTER
         // =====================================================
@@ -15459,14 +15596,37 @@ exports.getDashboardCard1 = async (params = {}) => {
 
         // =====================================================
         // FILTER TANGGAL
+        // Menerima tanggal_mulai dari payload dashboard frontend.
+        // Alias tanggal_awal juga didukung.
         // =====================================================
+        const today = new Date();
+        const todayString = [
+            today.getFullYear(),
+            String(today.getMonth() + 1).padStart(2, '0'),
+            String(today.getDate()).padStart(2, '0')
+        ].join('-');
+
+        const firstDayOfMonth = [
+            today.getFullYear(),
+            String(today.getMonth() + 1).padStart(2, '0'),
+            '01'
+        ].join('-');
+
+        const tanggalAwal = String(
+            params.tanggal_awal ||
+            params.tanggal_mulai ||
+            params.start_date ||
+            params.startDate ||
+            firstDayOfMonth
+        ).trim();
+
         const tanggalAkhir = String(
             params.tanggal_akhir ||
             params.end_date ||
             params.endDate ||
             params.tanggal ||
-            ''
-        ).trim() || null;
+            todayString
+        ).trim();
 
         // =====================================================
         // QUERY REPLACEMENTS
@@ -15482,7 +15642,9 @@ exports.getDashboardCard1 = async (params = {}) => {
             channel_all: channelAll,
             customer_all: customerAll,
 
+            tanggal_awal: tanggalAwal,
             tanggal_akhir: tanggalAkhir,
+
             // FILTER ROLE
             role_cabang_enabled: roleCabangEnabled,
             role_cabang: roleCabang
@@ -15490,8 +15652,6 @@ exports.getDashboardCard1 = async (params = {}) => {
 
         // =====================================================
         // EXECUTE QUERY
-        // Data dasar dibaca dari Materialized View.
-        // Filter tetap dinamis sesuai request frontend.
         // =====================================================
         return await db.query(query.getDashboardCard1, {
             replacements: filters,
