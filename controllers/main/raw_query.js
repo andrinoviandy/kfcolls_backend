@@ -39338,6 +39338,1034 @@ const DASHBOARD_CONDITION_NO_DATE = `
 // FROM perbandingan
 // `;
 // pakai posting date utk rentang tanggal kemudian hitung piutang jatuh tempo nya
+// query.getDashboardCard1 = `
+// WITH
+
+// -- =====================================================
+// -- 1. PERIODE BULAN INI DAN BULAN LALU
+// -- =====================================================
+// periode AS (
+//     SELECT
+//         CAST(
+//             DATE_TRUNC(
+//                 'month',
+//                 COALESCE(
+//                     TO_DATE(
+//                         NULLIF(:tanggal_akhir, ''),
+//                         'YYYY-MM-DD'
+//                     ),
+//                     CURRENT_DATE
+//                 )
+//             ) AS DATE
+//         ) AS bulan_ini
+// ),
+
+// periode_bulan AS (
+//     SELECT
+//         'bulan_ini' AS jenis,
+//         bulan_ini AS tanggal_mulai,
+//         (
+//             bulan_ini + INTERVAL '1 month'
+//             - INTERVAL '1 day'
+//         ) AS tanggal_akhir
+//     FROM periode
+
+//     UNION ALL
+
+//     SELECT
+//         'bulan_lalu' AS jenis,
+//         bulan_ini - INTERVAL '1 month' AS tanggal_mulai,
+//         bulan_ini - INTERVAL '1 day' AS tanggal_akhir
+//     FROM periode
+// ),
+
+// -- =====================================================
+// -- 2. DATA PIUTANG
+// -- Khusus snapshot bulan ini dan bulan lalu.
+// -- =====================================================
+// filtered_piutang AS (
+//     SELECT
+//         p.piutang_id,
+//         p.no_billing,
+//         p.customer,
+//         p.cabang,
+//         p.channel_id,
+
+//         DATE_TRUNC('day', p.posting_date) AS posting_date,
+//         DATE_TRUNC('day', p.jatuh_tempo) AS jatuh_tempo,
+
+//         COALESCE(p.dpp, 0) AS dpp,
+//         COALESCE(p.ppn, 0) AS ppn,
+
+//         (
+//             COALESCE(p.dpp, 0) +
+//             COALESCE(p.ppn, 0)
+//         ) AS total_piutang
+
+//     FROM public.d_piutang p
+
+//     CROSS JOIN periode pr
+
+//     WHERE p.posting_date >= (
+//         pr.bulan_ini - INTERVAL '1 month'
+//     )
+
+//     AND p.posting_date < (
+//         pr.bulan_ini + INTERVAL '1 month'
+//     )
+
+//     ${DASHBOARD_CONDITION_NO_DATE}
+
+//     AND (
+//         :role_cabang_enabled = FALSE
+//         OR p.cabang = :role_cabang
+//     )
+// ),
+
+// -- =====================================================
+// -- 3. BILLING UNTUK PEMBAYARAN
+// -- Tidak menggunakan filter posting_date.
+// -- Mengambil seluruh billing yang memenuhi filter dashboard.
+// -- =====================================================
+// filtered_billing AS (
+//     SELECT DISTINCT
+//         BTRIM(COALESCE(p.no_billing, '')) AS billing_key
+
+//     FROM public.d_piutang p
+
+//     WHERE p.no_billing IS NOT NULL
+
+//     ${DASHBOARD_CONDITION_NO_DATE} 
+
+//     AND (
+//         :role_cabang_enabled = FALSE
+//         OR p.cabang = :role_cabang
+//     )
+// ),
+
+// -- =====================================================
+// -- 4. PEMBAYARAN TERVERIFIKASI
+// -- =====================================================
+// payment_verified AS (
+//     SELECT
+//         dp.no_billing,
+//         BTRIM(COALESCE(dp.no_billing, '')) AS billing_key,
+//         dp.tanggal_pembayaran AS tanggal_bayar,
+//         COALESCE(dp.nominal_bayar, 0) AS nominal
+
+//     FROM public.d_pembayaran dp
+
+//     WHERE EXISTS (
+//         SELECT 1
+//         FROM public.d_status ds
+//         WHERE ds.foreign_id = dp.pembayaran_id
+//           AND ds.kegiatan = 'PENAGIHAN'
+//           AND UPPER(COALESCE(ds.kd_status, '')) = 'S'
+//     )
+// ),
+
+// -- =====================================================
+// -- 5. PEMBAYARAN COD
+// -- =====================================================
+// payment_cod AS (
+//     SELECT
+//         dc.no_billing,
+//         BTRIM(COALESCE(dc.no_billing, '')) AS billing_key,
+//         dc.tanggal_pelunasan AS tanggal_bayar,
+//         COALESCE(dc.nominal_billing, 0) AS nominal
+
+//     FROM public.d_cod dc
+// ),
+
+// -- =====================================================
+// -- 6. GABUNGAN PEMBAYARAN
+// -- =====================================================
+// payment_source AS (
+//     SELECT
+//         no_billing,
+//         billing_key,
+//         tanggal_bayar,
+//         nominal
+//     FROM payment_verified
+
+//     UNION ALL
+
+//     SELECT
+//         no_billing,
+//         billing_key,
+//         tanggal_bayar,
+//         nominal
+//     FROM payment_cod
+// ),
+
+// -- =====================================================
+// -- 7. TRANSAKSI PEMBAYARAN
+// -- Billing mengikuti filter dashboard.
+// -- Pembayaran historis tetap diambil untuk menghitung outstanding.
+// -- =====================================================
+// payment_rows AS (
+//     SELECT
+//         ps.no_billing,
+//         ps.billing_key,
+//         ps.tanggal_bayar,
+//         ps.nominal
+
+//     FROM payment_source ps
+
+//     INNER JOIN filtered_billing fb
+//         ON fb.billing_key = ps.billing_key
+
+//     CROSS JOIN periode pr
+
+//     WHERE ps.tanggal_bayar <
+//         pr.bulan_ini + INTERVAL '1 month'
+// ),
+
+// -- =====================================================
+// -- 8. COLLECTION PER BILLING DAN BULAN
+// -- Dikelompokkan berdasarkan tanggal pembayaran.
+// -- =====================================================
+// collection_per_billing_monthly AS (
+//     SELECT
+//         pr.billing_key,
+
+//         DATE_TRUNC(
+//             'month',
+//             pr.tanggal_bayar
+//         ) AS periode,
+
+//         SUM(pr.nominal) AS total_collection
+
+//     FROM payment_rows pr
+
+//     CROSS JOIN periode p
+
+//     WHERE pr.tanggal_bayar >= (
+//         p.bulan_ini - INTERVAL '1 month'
+//     )
+
+//     AND pr.tanggal_bayar < (
+//         p.bulan_ini + INTERVAL '1 month'
+//     )
+
+//     GROUP BY
+//         pr.billing_key,
+//         DATE_TRUNC('month', pr.tanggal_bayar)
+// ),
+
+// -- =====================================================
+// -- 9. TOTAL PEMBAYARAN KUMULATIF PER BILLING
+// -- Digunakan untuk snapshot outstanding piutang.
+// -- =====================================================
+// payment_snapshot AS (
+//     SELECT
+//         pr.billing_key,
+
+//         SUM(pr.nominal) FILTER (
+//             WHERE pr.tanggal_bayar < p.bulan_ini
+//         ) AS total_dibayar_bulan_lalu,
+
+//         SUM(pr.nominal) FILTER (
+//             WHERE pr.tanggal_bayar <
+//                 p.bulan_ini + INTERVAL '1 month'
+//         ) AS total_dibayar_bulan_ini
+
+//     FROM payment_rows pr
+
+//     CROSS JOIN periode p
+
+//     GROUP BY
+//         pr.billing_key
+// ),
+
+// -- =====================================================
+// -- 9A. PERHITUNGAN SUDAH JTO
+// -- Data piutang dibatasi berdasarkan posting_date filter.
+// -- Pembayaran dan alokasi principal mengikuti getSaldoAkhirJatuhTempoDashboard.
+// -- =====================================================
+// filtered_piutang_jatuh_tempo AS (
+//     SELECT
+//         p.piutang_id,
+//         BTRIM(COALESCE(p.no_billing, '')) AS billing_key,
+//         p.no_billing,
+//         p.customer,
+//         p.cabang,
+//         p.channel_id,
+//         p.posting_date::DATE AS posting_date,
+//         p.jatuh_tempo::DATE AS jatuh_tempo,
+//         COALESCE(p.dpp, 0)::NUMERIC AS dpp,
+//         COALESCE(p.ppn, 0)::NUMERIC AS ppn,
+//         (
+//             COALESCE(p.dpp, 0)::NUMERIC +
+//             COALESCE(p.ppn, 0)::NUMERIC
+//         ) AS total_piutang
+//     FROM public.d_piutang p
+//     WHERE p.posting_date >= TO_DATE(:tanggal_awal, 'YYYY-MM-DD')
+//       AND p.posting_date < (
+//           TO_DATE(:tanggal_akhir, 'YYYY-MM-DD') + INTERVAL '1 day'
+//       )
+//       AND p.jatuh_tempo IS NOT NULL
+//       ${DASHBOARD_CONDITION_NO_DATE}
+//       AND (
+//           :role_cabang_enabled = FALSE
+//           OR p.cabang = :role_cabang
+//       )
+// ),
+
+// relevant_billings_jto AS (
+//     SELECT DISTINCT billing_key
+//     FROM filtered_piutang_jatuh_tempo
+//     WHERE billing_key <> ''
+// ),
+
+// sales_by_principal_jto AS (
+//     SELECT
+//         BTRIM(COALESCE(dp.billing_no, '')) AS billing_key,
+//         dp.principle,
+//         SUM(
+//             COALESCE(dp.total_penjualan, 0)::NUMERIC +
+//             COALESCE(dp.tax_amount, 0)::NUMERIC
+//         ) AS total_sales
+//     FROM public.d_penjualan dp
+//     INNER JOIN relevant_billings_jto rb
+//         ON rb.billing_key = BTRIM(COALESCE(dp.billing_no, ''))
+//     GROUP BY
+//         BTRIM(COALESCE(dp.billing_no, '')),
+//         dp.principle
+// ),
+
+// billing_sales_totals_jto AS (
+//     SELECT
+//         billing_key,
+//         SUM(total_sales) AS total_sales_billing
+//     FROM sales_by_principal_jto
+//     GROUP BY billing_key
+// ),
+
+// principal_allocation_jto AS (
+//     SELECT
+//         s.billing_key,
+//         CASE
+//             WHEN :principal_all = TRUE THEN 1::NUMERIC
+//             ELSE COALESCE(
+//                 SUM(s.total_sales) FILTER (
+//                     WHERE s.principle IN (:principal)
+//                 ) / NULLIF(MAX(bt.total_sales_billing), 0),
+//                 0
+//             )
+//         END AS proporsi
+//     FROM sales_by_principal_jto s
+//     INNER JOIN billing_sales_totals_jto bt
+//         ON bt.billing_key = s.billing_key
+//     GROUP BY s.billing_key
+// ),
+
+// payment_verified_jto AS (
+//     SELECT
+//         dp.no_billing,
+//         BTRIM(COALESCE(dp.no_billing, '')) AS billing_key,
+//         COALESCE(dp.nominal_bayar, 0)::NUMERIC AS nominal
+//     FROM public.d_pembayaran dp
+//     INNER JOIN relevant_billings_jto rb
+//         ON rb.billing_key = BTRIM(COALESCE(dp.no_billing, ''))
+//     JOIN LATERAL (
+//         SELECT ds1.kd_status
+//         FROM public.d_status ds1
+//         WHERE ds1.foreign_id = dp.pembayaran_id
+//           AND ds1.kegiatan = 'PENAGIHAN'
+//         ORDER BY ds1.created_at DESC
+//         LIMIT 1
+//     ) latest_status
+//         ON UPPER(COALESCE(latest_status.kd_status, '')) = 'S'
+// ),
+
+// payment_cod_jto AS (
+//     SELECT
+//         dc.no_billing,
+//         BTRIM(COALESCE(dc.no_billing, '')) AS billing_key,
+//         COALESCE(dc.nominal_billing, 0)::NUMERIC AS nominal
+//     FROM public.d_cod dc
+//     INNER JOIN relevant_billings_jto rb
+//         ON rb.billing_key = BTRIM(COALESCE(dc.no_billing, ''))
+// ),
+
+// payment_totals_jto AS (
+//     SELECT
+//         billing_key,
+//         SUM(nominal) AS total_collection
+//     FROM (
+//         SELECT billing_key, nominal FROM payment_verified_jto
+//         UNION ALL
+//         SELECT billing_key, nominal FROM payment_cod_jto
+//     ) payment_union
+//     GROUP BY billing_key
+// ),
+
+// piutang_data_jto AS (
+//     SELECT
+//         p.piutang_id,
+//         p.billing_key,
+//         p.total_piutang * COALESCE(pa.proporsi, CASE WHEN :principal_all = TRUE THEN 1 ELSE 0 END) AS total_piutang,
+//         (
+//             p.total_piutang - COALESCE(pt.total_collection, 0)
+//         ) * COALESCE(pa.proporsi, CASE WHEN :principal_all = TRUE THEN 1 ELSE 0 END) AS outstanding,
+//         CASE
+//             WHEN p.jatuh_tempo < TO_DATE(:tanggal_akhir, 'YYYY-MM-DD')
+//                 THEN 'OVERDUE'
+//             WHEN p.jatuh_tempo <= (
+//                 TO_DATE(:tanggal_akhir, 'YYYY-MM-DD') + INTERVAL '7 days'
+//             )
+//                 THEN 'DUE_SOON'
+//             ELSE 'NOT_DUE'
+//         END AS status_piutang
+//     FROM filtered_piutang_jatuh_tempo p
+//     LEFT JOIN payment_totals_jto pt
+//         ON pt.billing_key = p.billing_key
+//     LEFT JOIN principal_allocation_jto pa
+//         ON pa.billing_key = p.billing_key
+// ),
+
+// rekap_piutang_jatuh_tempo AS (
+//     SELECT
+//         COALESCE(
+//             SUM(outstanding) FILTER (
+//                 WHERE status_piutang = 'OVERDUE'
+//             ),
+//             0
+//         ) AS piutang_jatuh_tempo
+//     FROM piutang_data_jto
+// ),
+
+// -- =====================================================
+// -- 10. DATA BULANAN UNTUK PERHITUNGAN DOAR
+// -- Tetap menghitung YTD.
+// -- =====================================================
+// doar_monthly AS (
+//     SELECT
+//         p.cabang,
+
+//         DATE_TRUNC(
+//             'month',
+//             p.posting_date
+//         ) AS periode,
+
+//         SUM(
+//             COALESCE(p.dpp, 0) +
+//             COALESCE(p.ppn, 0)
+//         ) AS total_piutang,
+
+//         SUM(
+//             COALESCE(p.dpp, 0)
+//         ) AS total_dpp
+
+//     FROM public.d_piutang p
+
+//     CROSS JOIN periode pr
+
+//     WHERE p.posting_date IS NOT NULL
+
+//         AND p.posting_date >= (
+//             DATE_TRUNC('year', pr.bulan_ini)
+//             - INTERVAL '1 month'
+//         )
+
+//         AND p.posting_date < (
+//             pr.bulan_ini + INTERVAL '1 month'
+//         )
+
+//         ${DASHBOARD_CONDITION_NO_DATE}
+
+//         AND (
+//             :role_cabang_enabled = FALSE
+//             OR p.cabang = :role_cabang
+//         )
+
+//     GROUP BY
+//         p.cabang,
+//         DATE_TRUNC('month', p.posting_date)
+// ),
+
+// -- =====================================================
+// -- 11. AGREGASI DOAR PER CABANG DAN PERIODE
+// -- =====================================================
+// doar_branch_aggregate AS (
+//     SELECT
+//         pb.jenis,
+//         pb.tanggal_akhir,
+//         b.cabang,
+
+//         COALESCE(
+//             (
+//                 ARRAY_AGG(
+//                     dm.total_piutang
+//                     ORDER BY dm.periode
+//                 ) FILTER (
+//                     WHERE dm.total_piutang <> 0
+//                 )
+//             )[1],
+//             0
+//         ) AS piutang_akhir_tahun,
+
+//         COALESCE(
+//             SUM(dm.total_piutang) FILTER (
+//                 WHERE dm.periode = DATE_TRUNC(
+//                     'month',
+//                     pb.tanggal_akhir
+//                 )
+//             ),
+//             0
+//         ) AS piutang_bulan_ini,
+
+//         COALESCE(
+//             SUM(dm.total_dpp) FILTER (
+//                 WHERE dm.periode >= DATE_TRUNC(
+//                     'year',
+//                     pb.tanggal_akhir
+//                 )
+
+//                 AND dm.periode <= DATE_TRUNC(
+//                     'month',
+//                     pb.tanggal_akhir
+//                 )
+//             ),
+//             0
+//         ) AS penjualan_mtd
+
+//     FROM periode_bulan pb
+
+//     CROSS JOIN (
+//         SELECT DISTINCT
+//             cabang
+
+//         FROM doar_monthly
+
+//         WHERE cabang IS NOT NULL
+//     ) b
+
+//     LEFT JOIN doar_monthly dm
+//         ON dm.cabang = b.cabang
+
+//         AND dm.periode >= (
+//             DATE_TRUNC(
+//                 'year',
+//                 pb.tanggal_akhir
+//             ) - INTERVAL '1 month'
+//         )
+
+//         AND dm.periode <= DATE_TRUNC(
+//             'month',
+//             pb.tanggal_akhir
+//         )
+
+//     GROUP BY
+//         pb.jenis,
+//         pb.tanggal_akhir,
+//         b.cabang
+// ),
+
+// -- =====================================================
+// -- 12. HITUNG DOAR PER CABANG
+// -- =====================================================
+// doar_branch_periode AS (
+//     SELECT
+//         jenis,
+//         tanggal_akhir,
+//         cabang,
+
+//         piutang_akhir_tahun,
+//         piutang_bulan_ini,
+//         penjualan_mtd,
+
+//         CASE
+//             WHEN penjualan_mtd <> 0
+
+//             THEN ROUND(
+//                 (
+//                     (
+//                         (
+//                             piutang_akhir_tahun +
+//                             piutang_bulan_ini
+//                         ) / 2.0
+//                     )
+//                     *
+//                     EXTRACT(DOY FROM tanggal_akhir)
+//                 ) / penjualan_mtd,
+//                 0
+//             )
+
+//             ELSE 0
+//         END AS doar_cabang
+
+//     FROM doar_branch_aggregate
+// ),
+
+// -- =====================================================
+// -- 13. REKAP DOAR SELURUH CABANG
+// -- =====================================================
+// rekap_doar AS (
+//     SELECT
+//         jenis,
+
+//         CASE
+//             WHEN SUM(penjualan_mtd) <> 0
+
+//             THEN ROUND(
+//                 SUM(
+//                     doar_cabang * penjualan_mtd
+//                 ) / SUM(penjualan_mtd),
+//                 0
+//             )
+
+//             ELSE 0
+//         END AS doar
+
+//     FROM doar_branch_periode
+
+//     GROUP BY
+//         jenis
+// ),
+
+// -- =====================================================
+// -- 14. SNAPSHOT PIUTANG PER AKHIR BULAN
+// -- =====================================================
+// snapshot_piutang AS (
+//     SELECT
+//         pb.jenis,
+//         pb.tanggal_mulai,
+//         pb.tanggal_akhir,
+
+//         p.piutang_id,
+//         p.no_billing,
+
+//         p.posting_date,
+//         p.jatuh_tempo,
+
+//         p.total_piutang,
+
+//         COALESCE(
+//             CASE
+//                 WHEN pb.jenis = 'bulan_ini'
+//                     THEN pay.total_dibayar_bulan_ini
+
+//                 ELSE pay.total_dibayar_bulan_lalu
+//             END,
+//             0
+//         ) AS total_dibayar,
+
+//         (
+//             p.total_piutang -
+//             COALESCE(
+//                 CASE
+//                     WHEN pb.jenis = 'bulan_ini'
+//                         THEN pay.total_dibayar_bulan_ini
+
+//                     ELSE pay.total_dibayar_bulan_lalu
+//                 END,
+//                 0
+//             )
+//         ) AS outstanding,
+
+//         CASE
+//             WHEN p.posting_date IS NOT NULL
+
+//             THEN EXTRACT(
+//                 DAY FROM (
+//                     pb.tanggal_akhir - p.posting_date
+//                 )
+//             )
+
+//             ELSE 0
+//         END AS aging
+
+//     FROM periode_bulan pb
+
+//     INNER JOIN filtered_piutang p
+//         ON p.posting_date >= pb.tanggal_mulai
+
+//         AND p.posting_date < (
+//             pb.tanggal_akhir + INTERVAL '1 day'
+//         )
+
+//     LEFT JOIN payment_snapshot pay
+//         ON pay.billing_key = BTRIM(
+//             COALESCE(p.no_billing, '')
+//         )
+
+//     WHERE p.posting_date IS NOT NULL
+// ),
+
+// -- =====================================================
+// -- 15. REKAP SALDO PIUTANG PER BULAN
+// -- =====================================================
+// rekap_piutang AS (
+//     SELECT
+//         jenis,
+
+//         COALESCE(
+//             SUM(outstanding),
+//             0
+//         ) AS total_piutang,
+
+//         COALESCE(
+//             SUM(outstanding) FILTER (
+//                 WHERE jatuh_tempo IS NOT NULL
+//                     AND jatuh_tempo < tanggal_akhir
+//             ),
+//             0
+//         ) AS piutang_overdue,
+
+//         COALESCE(
+//             SUM(total_piutang) FILTER (
+//                 WHERE jatuh_tempo <
+//                     (CURRENT_DATE - INTERVAL '360 days')
+//             ),
+//             0
+//         ) AS piutang_lebih_360_hari
+
+//     FROM snapshot_piutang
+
+//     GROUP BY
+//         jenis
+// ),
+
+// -- =====================================================
+// -- 16. REKAP PENCAIRAN
+// -- Tidak menggunakan posting_date piutang.
+// -- Hanya menggunakan bulan tanggal pembayaran.
+// -- =====================================================
+// rekap_pencairan AS (
+//     SELECT
+//         pb.jenis,
+
+//         COALESCE(
+//             SUM(c.total_collection),
+//             0
+//         ) AS pencairan_mtd
+
+//     FROM periode_bulan pb
+
+//     LEFT JOIN collection_per_billing_monthly c
+//         ON c.periode = DATE_TRUNC(
+//             'month',
+//             pb.tanggal_akhir
+//         )
+
+//     GROUP BY
+//         pb.jenis
+// ),
+
+// -- =====================================================
+// -- 17. GABUNGKAN KPI PER BULAN
+// -- =====================================================
+// kpi_bulanan AS (
+//     SELECT
+//         pb.jenis,
+
+//         COALESCE(
+//             rp.total_piutang,
+//             0
+//         ) AS total_piutang,
+
+//         COALESCE(
+//             rd.doar,
+//             0
+//         ) AS doar,
+
+//         CASE
+//             WHEN COALESCE(rp.total_piutang, 0) <= 0
+
+//             THEN 0
+
+//             ELSE ROUND(
+//                 GREATEST(
+//                     0,
+//                     LEAST(
+//                         100,
+//                         100 - (
+//                             2 * (
+//                                 COALESCE(
+//                                     rp.piutang_overdue,
+//                                     0
+//                                 )
+//                                 /
+//                                 NULLIF(
+//                                     rp.total_piutang,
+//                                     0
+//                                 )
+//                             ) * 100
+//                         )
+//                     )
+//                 ),
+//                 2
+//             )
+//         END AS skor_piutang,
+
+//         COALESCE(
+//             rc.pencairan_mtd,
+//             0
+//         ) AS pencairan_mtd,
+
+//         CASE
+//             WHEN pb.jenis = 'bulan_ini'
+//                 THEN COALESCE(rjt.piutang_jatuh_tempo, 0)
+//             ELSE 0
+//         END AS piutang_jatuh_tempo,
+
+//         COALESCE(
+//             rp.piutang_lebih_360_hari,
+//             0
+//         ) AS piutang_lebih_360_hari
+
+//     FROM periode_bulan pb
+
+//     LEFT JOIN rekap_piutang rp
+//         ON rp.jenis = pb.jenis
+
+//     LEFT JOIN rekap_doar rd
+//         ON rd.jenis = pb.jenis
+
+//     LEFT JOIN rekap_pencairan rc
+//         ON rc.jenis = pb.jenis
+
+//     CROSS JOIN rekap_piutang_jatuh_tempo rjt
+// ),
+
+// -- =====================================================
+// -- 18. PIVOT BULAN INI DAN BULAN LALU
+// -- =====================================================
+// perbandingan AS (
+//     SELECT
+//         MAX(total_piutang) FILTER (
+//             WHERE jenis = 'bulan_ini'
+//         ) AS total_piutang,
+
+//         MAX(total_piutang) FILTER (
+//             WHERE jenis = 'bulan_lalu'
+//         ) AS total_piutang_bulan_lalu,
+
+//         MAX(doar) FILTER (
+//             WHERE jenis = 'bulan_ini'
+//         ) AS doar,
+
+//         MAX(doar) FILTER (
+//             WHERE jenis = 'bulan_lalu'
+//         ) AS doar_bulan_lalu,
+
+//         MAX(skor_piutang) FILTER (
+//             WHERE jenis = 'bulan_ini'
+//         ) AS skor_piutang,
+
+//         MAX(skor_piutang) FILTER (
+//             WHERE jenis = 'bulan_lalu'
+//         ) AS skor_piutang_bulan_lalu,
+
+//         MAX(pencairan_mtd) FILTER (
+//             WHERE jenis = 'bulan_ini'
+//         ) AS pencairan_mtd,
+
+//         MAX(pencairan_mtd) FILTER (
+//             WHERE jenis = 'bulan_lalu'
+//         ) AS pencairan_mtd_bulan_lalu,
+
+//         MAX(piutang_jatuh_tempo) FILTER (
+//             WHERE jenis = 'bulan_ini'
+//         ) AS piutang_jatuh_tempo,
+
+//         MAX(piutang_jatuh_tempo) FILTER (
+//             WHERE jenis = 'bulan_lalu'
+//         ) AS piutang_jatuh_tempo_bulan_lalu,
+
+//         MAX(piutang_lebih_360_hari) FILTER (
+//             WHERE jenis = 'bulan_ini'
+//         ) AS piutang_lebih_360_hari,
+
+//         MAX(piutang_lebih_360_hari) FILTER (
+//             WHERE jenis = 'bulan_lalu'
+//         ) AS piutang_lebih_360_hari_bulan_lalu
+
+//     FROM kpi_bulanan
+// )
+
+// -- =====================================================
+// -- 19. HASIL AKHIR
+// -- =====================================================
+// SELECT
+//     -- TOTAL PIUTANG
+//     COALESCE(
+//         total_piutang,
+//         0
+//     ) AS total_piutang,
+
+//     COALESCE(
+//         total_piutang_bulan_lalu,
+//         0
+//     ) AS total_piutang_bulan_lalu,
+
+//     COALESCE(
+//         total_piutang,
+//         0
+//     ) - COALESCE(
+//         total_piutang_bulan_lalu,
+//         0
+//     ) AS selisih_total_piutang,
+
+//     ROUND(
+//         (
+//             (
+//                 COALESCE(total_piutang, 0)
+//                 - COALESCE(total_piutang_bulan_lalu, 0)
+//             ) / NULLIF(total_piutang_bulan_lalu, 0)
+//         ) * 100,
+//         2
+//     ) AS persentase_total_piutang,
+
+//     -- DOAR
+//     COALESCE(
+//         doar,
+//         0
+//     ) AS doar,
+
+//     COALESCE(
+//         doar_bulan_lalu,
+//         0
+//     ) AS doar_bulan_lalu,
+
+//     COALESCE(
+//         doar,
+//         0
+//     ) - COALESCE(
+//         doar_bulan_lalu,
+//         0
+//     ) AS selisih_doar,
+
+//     ROUND(
+//         (
+//             (
+//                 COALESCE(doar, 0)
+//                 - COALESCE(doar_bulan_lalu, 0)
+//             ) / NULLIF(doar_bulan_lalu, 0)
+//         ) * 100,
+//         2
+//     ) AS persentase_doar,
+
+//     -- SKOR PIUTANG
+//     COALESCE(
+//         skor_piutang,
+//         0
+//     ) AS skor_piutang,
+
+//     COALESCE(
+//         skor_piutang_bulan_lalu,
+//         0
+//     ) AS skor_piutang_bulan_lalu,
+
+//     COALESCE(
+//         skor_piutang,
+//         0
+//     ) - COALESCE(
+//         skor_piutang_bulan_lalu,
+//         0
+//     ) AS selisih_skor_piutang,
+
+//     ROUND(
+//         (
+//             (
+//                 COALESCE(skor_piutang, 0)
+//                 - COALESCE(skor_piutang_bulan_lalu, 0)
+//             ) / NULLIF(skor_piutang_bulan_lalu, 0)
+//         ) * 100,
+//         2
+//     ) AS persentase_skor_piutang,
+
+//     -- PENCAIRAN MTD
+//     COALESCE(
+//         pencairan_mtd,
+//         0
+//     ) AS pencairan_mtd,
+
+//     COALESCE(
+//         pencairan_mtd_bulan_lalu,
+//         0
+//     ) AS pencairan_mtd_bulan_lalu,
+
+//     COALESCE(
+//         pencairan_mtd,
+//         0
+//     ) - COALESCE(
+//         pencairan_mtd_bulan_lalu,
+//         0
+//     ) AS selisih_pencairan_mtd,
+
+//     ROUND(
+//         (
+//             (
+//                 COALESCE(pencairan_mtd, 0)
+//                 - COALESCE(pencairan_mtd_bulan_lalu, 0)
+//             ) / NULLIF(pencairan_mtd_bulan_lalu, 0)
+//         ) * 100,
+//         2
+//     ) AS persentase_pencairan_mtd,
+
+//     -- PIUTANG JATUH TEMPO
+//     COALESCE(
+//         piutang_jatuh_tempo,
+//         0
+//     ) AS piutang_jatuh_tempo,
+
+//     COALESCE(
+//         piutang_jatuh_tempo_bulan_lalu,
+//         0
+//     ) AS piutang_jatuh_tempo_bulan_lalu,
+
+//     COALESCE(
+//         piutang_jatuh_tempo,
+//         0
+//     ) - COALESCE(
+//         piutang_jatuh_tempo_bulan_lalu,
+//         0
+//     ) AS selisih_piutang_jatuh_tempo,
+
+//     ROUND(
+//         (
+//             (
+//                 COALESCE(piutang_jatuh_tempo, 0)
+//                 - COALESCE(piutang_jatuh_tempo_bulan_lalu, 0)
+//             ) / NULLIF(piutang_jatuh_tempo_bulan_lalu, 0)
+//         ) * 100,
+//         2
+//     ) AS persentase_piutang_jatuh_tempo,
+
+//     -- PIUTANG > 360 HARI
+//     COALESCE(
+//         piutang_lebih_360_hari,
+//         0
+//     ) AS piutang_lebih_360_hari,
+
+//     COALESCE(
+//         piutang_lebih_360_hari_bulan_lalu,
+//         0
+//     ) AS piutang_lebih_360_hari_bulan_lalu,
+
+//     COALESCE(
+//         piutang_lebih_360_hari,
+//         0
+//     ) - COALESCE(
+//         piutang_lebih_360_hari_bulan_lalu,
+//         0
+//     ) AS selisih_piutang_lebih_360_hari,
+
+//     ROUND(
+//         (
+//             (
+//                 COALESCE(piutang_lebih_360_hari, 0)
+//                 - COALESCE(piutang_lebih_360_hari_bulan_lalu, 0)
+//             ) / NULLIF(piutang_lebih_360_hari_bulan_lalu, 0)
+//         ) * 100,
+//         2
+//     ) AS persentase_piutang_lebih_360_hari
+
+// FROM perbandingan
+// `;
 query.getDashboardCard1 = `
 WITH
 
@@ -39740,189 +40768,148 @@ rekap_piutang_jatuh_tempo AS (
 -- 10. DATA BULANAN UNTUK PERHITUNGAN DOAR
 -- Tetap menghitung YTD.
 -- =====================================================
-doar_monthly AS (
-    SELECT
-        p.cabang,
-
-        DATE_TRUNC(
-            'month',
-            p.posting_date
-        ) AS periode,
-
-        SUM(
-            COALESCE(p.dpp, 0) +
-            COALESCE(p.ppn, 0)
-        ) AS total_piutang,
-
-        SUM(
-            COALESCE(p.dpp, 0)
-        ) AS total_dpp
-
-    FROM public.d_piutang p
-
-    CROSS JOIN periode pr
-
-    WHERE p.posting_date IS NOT NULL
-
-        AND p.posting_date >= (
-            DATE_TRUNC('year', pr.bulan_ini)
-            - INTERVAL '1 month'
-        )
-
-        AND p.posting_date < (
-            pr.bulan_ini + INTERVAL '1 month'
-        )
-
-        ${DASHBOARD_CONDITION_NO_DATE}
-
-        AND (
-            :role_cabang_enabled = FALSE
-            OR p.cabang = :role_cabang
-        )
-
-    GROUP BY
-        p.cabang,
-        DATE_TRUNC('month', p.posting_date)
-),
-
--- =====================================================
--- 11. AGREGASI DOAR PER CABANG DAN PERIODE
--- =====================================================
-doar_branch_aggregate AS (
+doar_invoice_by_branch_billing AS (
     SELECT
         pb.jenis,
         pb.tanggal_akhir,
-        b.cabang,
+        p.cabang,
+        BTRIM(COALESCE(p.no_billing, '')) AS billing_key,
 
+        -- Piutang bersih awal tahun: invoice sebelum 1 Januari.
         COALESCE(
-            (
-                ARRAY_AGG(
-                    dm.total_piutang
-                    ORDER BY dm.periode
-                ) FILTER (
-                    WHERE dm.total_piutang <> 0
-                )
-            )[1],
-            0
-        ) AS piutang_akhir_tahun,
-
-        COALESCE(
-            SUM(dm.total_piutang) FILTER (
-                WHERE dm.periode = DATE_TRUNC(
-                    'month',
-                    pb.tanggal_akhir
-                )
+            SUM(
+                COALESCE(p.dpp, 0) + COALESCE(p.ppn, 0)
+            ) FILTER (
+                WHERE p.posting_date < DATE_TRUNC('year', pb.tanggal_akhir)
             ),
             0
-        ) AS piutang_bulan_ini,
+        ) AS piutang_awal,
 
+        -- Piutang kumulatif sampai akhir bulan berjalan.
         COALESCE(
-            SUM(dm.total_dpp) FILTER (
-                WHERE dm.periode >= DATE_TRUNC(
-                    'year',
-                    pb.tanggal_akhir
-                )
-
-                AND dm.periode <= DATE_TRUNC(
-                    'month',
-                    pb.tanggal_akhir
-                )
+            SUM(
+                COALESCE(p.dpp, 0) + COALESCE(p.ppn, 0)
+            ) FILTER (
+                WHERE p.posting_date < pb.tanggal_akhir + INTERVAL '1 day'
             ),
             0
-        ) AS penjualan_mtd
+        ) AS piutang_akhir,
+
+        -- Penjualan YTD (DPP + PPN), tanpa dikurangi pembayaran.
+        COALESCE(
+            SUM(
+                COALESCE(p.dpp, 0) + COALESCE(p.ppn, 0)
+            ) FILTER (
+                WHERE p.posting_date >= DATE_TRUNC('year', pb.tanggal_akhir)
+                  AND p.posting_date < pb.tanggal_akhir + INTERVAL '1 day'
+            ),
+            0
+        ) AS penjualan_ytd
 
     FROM periode_bulan pb
-
-    CROSS JOIN (
-        SELECT DISTINCT
-            cabang
-
-        FROM doar_monthly
-
-        WHERE cabang IS NOT NULL
-    ) b
-
-    LEFT JOIN doar_monthly dm
-        ON dm.cabang = b.cabang
-
-        AND dm.periode >= (
-            DATE_TRUNC(
-                'year',
-                pb.tanggal_akhir
-            ) - INTERVAL '1 month'
-        )
-
-        AND dm.periode <= DATE_TRUNC(
-            'month',
-            pb.tanggal_akhir
-        )
-
+    INNER JOIN public.d_piutang p
+        ON p.posting_date IS NOT NULL
+       AND p.posting_date < pb.tanggal_akhir + INTERVAL '1 day'
+       AND p.no_billing IS NOT NULL
+       ${DASHBOARD_CONDITION_NO_DATE}
+       AND (
+            :role_cabang_enabled = FALSE
+            OR p.cabang = :role_cabang
+       )
     GROUP BY
         pb.jenis,
         pb.tanggal_akhir,
-        b.cabang
+        p.cabang,
+        BTRIM(COALESCE(p.no_billing, ''))
 ),
 
--- =====================================================
--- 12. HITUNG DOAR PER CABANG
--- =====================================================
+doar_payment_by_billing AS (
+    SELECT
+        BTRIM(COALESCE(dp.no_billing, '')) AS billing_key,
+
+        COALESCE(
+            SUM(COALESCE(dp.nominal_bayar, 0)) FILTER (
+                WHERE dp.tanggal_pembayaran < DATE_TRUNC('year', pr.bulan_ini)
+            ),
+            0
+        ) AS pembayaran_awal,
+
+        COALESCE(
+            SUM(COALESCE(dp.nominal_bayar, 0)) FILTER (
+                WHERE dp.tanggal_pembayaran < pr.bulan_ini + INTERVAL '1 month'
+            ),
+            0
+        ) AS pembayaran_akhir
+
+    FROM public.d_pembayaran dp
+    CROSS JOIN periode pr
+    WHERE dp.tanggal_pembayaran IS NOT NULL
+      AND dp.tanggal_pembayaran < pr.bulan_ini + INTERVAL '1 month'
+      AND EXISTS (
+          SELECT 1
+          FROM public.d_status ds
+          WHERE ds.foreign_id = dp.pembayaran_id
+            AND ds.kegiatan = 'PENAGIHAN'
+            AND UPPER(COALESCE(ds.kd_status, '')) = 'S'
+      )
+    GROUP BY BTRIM(COALESCE(dp.no_billing, ''))
+),
+
+-- Saldo awal dan akhir dikurangi pembayaran terverifikasi,
+-- mengikuti dasar perhitungan pada getDataDoar.
+doar_branch_aggregate AS (
+    SELECT
+        i.jenis,
+        i.tanggal_akhir,
+        i.cabang,
+
+        SUM(i.piutang_awal - COALESCE(pay.pembayaran_awal, 0)) AS saldo_awal,
+        SUM(i.piutang_akhir - COALESCE(pay.pembayaran_akhir, 0)) AS saldo_akhir,
+        SUM(i.penjualan_ytd) AS penjualan_ytd
+
+    FROM doar_invoice_by_branch_billing i
+    LEFT JOIN doar_payment_by_billing pay
+        ON pay.billing_key = i.billing_key
+    GROUP BY
+        i.jenis,
+        i.tanggal_akhir,
+        i.cabang
+),
+
+-- DOAR per cabang menggunakan saldo bersih.
 doar_branch_periode AS (
     SELECT
         jenis,
         tanggal_akhir,
         cabang,
-
-        piutang_akhir_tahun,
-        piutang_bulan_ini,
-        penjualan_mtd,
+        saldo_awal,
+        saldo_akhir,
+        penjualan_ytd,
 
         CASE
-            WHEN penjualan_mtd <> 0
-
-            THEN ROUND(
-                (
-                    (
-                        (
-                            piutang_akhir_tahun +
-                            piutang_bulan_ini
-                        ) / 2.0
-                    )
-                    *
-                    EXTRACT(DOY FROM tanggal_akhir)
-                ) / penjualan_mtd,
+            WHEN penjualan_ytd <> 0 THEN ROUND(
+                (((saldo_awal + saldo_akhir) / 2.0)
+                    * EXTRACT(DOY FROM tanggal_akhir)) / penjualan_ytd,
                 0
             )
-
             ELSE 0
         END AS doar_cabang
-
     FROM doar_branch_aggregate
 ),
 
--- =====================================================
--- 13. REKAP DOAR SELURUH CABANG
--- =====================================================
+-- Rekap DOAR seluruh cabang, dibobot berdasarkan penjualan YTD.
 rekap_doar AS (
     SELECT
         jenis,
-
         CASE
-            WHEN SUM(penjualan_mtd) <> 0
-
-            THEN ROUND(
-                SUM(
-                    doar_cabang * penjualan_mtd
-                ) / SUM(penjualan_mtd),
+            WHEN SUM(penjualan_ytd) <> 0 THEN ROUND(
+                SUM(doar_cabang * penjualan_ytd) / SUM(penjualan_ytd),
                 0
             )
-
             ELSE 0
         END AS doar
-
     FROM doar_branch_periode
-
-    GROUP BY
-        jenis
+    GROUP BY jenis
 ),
 
 -- =====================================================
