@@ -12,7 +12,7 @@ const bodyParser = require("body-parser");
 
 // Referensi
 router.get('/getReferensiByJenis', authorization.doAuth, controller.main.getReferensiByJenis)
-router.get('/getSubReferensiByJenis', swagger.getSubReferensiByJenis, controller.main.getSubReferensiByJenis)
+router.get('/getSubReferensiByJenis', authorization.doAuth, controller.main.getSubReferensiByJenis)
 router.get('/getReferensiByJenisGroup', authorization.doAuth, controller.main.getReferensiByJenisGroup)
 
 // Get List Data

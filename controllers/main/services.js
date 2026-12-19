@@ -16511,7 +16511,8 @@ const DASHBOARD_DIMENSION_CONFIG = {
     collection: [
         'customer',
         'principal',
-        'channel'
+        'channel',
+        'cabang'
     ]
 };
 
@@ -16707,6 +16708,57 @@ exports.getOutstandingByChannelDashboard = async (
 //     }
 // };
 
+// exports.getCollectionByDimensionDashboard = async (
+//     params = {}
+// ) => {
+//     try {
+//         const filters = getDashboardAggregateFilters(params);
+
+//         const group_by = getDashboardGroupBy(
+//             params.group_by,
+//             DASHBOARD_DIMENSION_CONFIG.collection,
+//             'customer'
+//         );
+
+//         const listData = await runSelect(
+//             query.getCollectionByDimensionDashboard,
+//             {
+//                 ...filters,
+//                 group_by
+//             }
+//         );
+
+//         const data = Array.isArray(listData)
+//             ? listData.map((item) => ({
+//                 name: item.name || 'TIDAK DIKETAHUI',
+//                 collection: Number(item.collection || 0),
+//                 total_collection: Number(item.total_collection || 0),
+//                 total_collections: Number(item.total_collections || 0),
+//                 nominal_collection: Number(item.nominal_collection || 0)
+//             }))
+//             : [];
+
+//         const totalCollection = data.reduce(
+//             (total, item) => total + item.collection,
+//             0
+//         );
+
+//         return {
+//             list_data: data,
+//             total_data: data.length,
+//             total_collection: totalCollection,
+//             group_by
+//         };
+
+//     } catch (error) {
+//         console.error(
+//             'ERROR SERVICE GET COLLECTION BY DIMENSION DASHBOARD:',
+//             error
+//         );
+
+//         throw error;
+//     }
+// };
 exports.getCollectionByDimensionDashboard = async (
     params = {}
 ) => {
