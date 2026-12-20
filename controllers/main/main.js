@@ -404,6 +404,42 @@ exports.getDataPiutang = async (req, res) => {
     }
 }
 
+
+exports.getDataPiutangCutOff = async (req, res) => {
+    try {
+        const params = {
+            ...req.query
+        };
+
+        console.log(
+            params,
+            'params getDataPiutangCutOff'
+        );
+
+        const result =
+            await serviceMain.getDataPiutangCutOff(params);
+
+        res.status(
+            statusCode.success
+        ).json(
+            successMessage(result)
+        );
+
+    } catch (error) {
+        console.log(
+            error,
+            'ERROR GET DATA PIUTANG CUT OFF <<<<<<<<<'
+        );
+
+        res.status(
+            statusCode.error
+        ).json(
+            errorMessage(error)
+        );
+    }
+};
+
+
 exports.getDataDoar = async (req, res) => {
     try {
         const params = {

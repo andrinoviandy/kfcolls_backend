@@ -2994,6 +2994,303 @@ exports.getDataPiutang = async (params) => {
     }
 };
 
+
+exports.getDataPiutangCutOff = async (params) => {
+    try {
+        const normalizeFilterValues = (value) => {
+            const values = Array.isArray(value) ? value : [value];
+
+            return values
+                .filter((item) => item !== undefined && item !== null)
+                .map((item) => String(item).trim())
+                .filter(Boolean);
+        };
+
+        const page = Math.max(1, Math.trunc(Number(params?.page) || 1));
+        const limit = Math.max(1, Math.trunc(Number(params?.limit) || 10));
+        const keyword = String(params?.keyword || '').trim();
+
+        const salesOffices = normalizeFilterValues(
+            params?.sales_office ?? params?.['sales_office[]']
+        );
+
+        const customers = normalizeFilterValues(
+            params?.customer ?? params?.['customer[]']
+        );
+
+        const status = String(params?.status || 'ALL').trim();
+
+        const postingStatus = String(
+            params?.posting_status || 'ALL'
+        ).trim();
+
+        const customerGroups = normalizeFilterValues(
+            params?.customer_group ?? params?.['customer_group[]']
+        );
+
+        const principles = normalizeFilterValues(
+            params?.principle ?? params?.['principle[]']
+        );
+
+        const hasPrincipleFilter =
+            principles.length > 0 &&
+            !principles.some(
+                (item) => item.toUpperCase() === 'ALL'
+            );
+
+        const startDate = String(params?.start_date || '').trim();
+        const endDate = String(params?.end_date || '').trim();
+
+        if (!startDate || !endDate) {
+            throw new Error(
+                'Tanggal Cut Off awal dan akhir wajib diisi.'
+            );
+        }
+
+        if (
+            !/^\d{4}-\d{2}-\d{2}$/.test(startDate) ||
+            !/^\d{4}-\d{2}-\d{2}$/.test(endDate)
+        ) {
+            throw new Error(
+                'Format tanggal cut off harus YYYY-MM-DD.'
+            );
+        }
+
+        if (startDate > endDate) {
+            throw new Error(
+                'Tanggal awal tidak boleh lebih besar dari tanggal akhir.'
+            );
+        }
+
+        let condition = '';
+        const bind = {};
+
+        // KEYWORD
+        if (keyword) {
+            condition += `
+                AND (
+                    p.no_faktur ILIKE :keyword
+                    OR p.no_billing ILIKE :keyword
+                    OR p.customer ILIKE :keyword
+                    OR p.sales ILIKE :keyword
+                    OR p.cabang ILIKE :keyword
+                    OR p.posting_date::text ILIKE :keyword
+                    OR p.jatuh_tempo::text ILIKE :keyword
+                    OR p.dpp::text ILIKE :keyword
+                    OR p.ppn::text ILIKE :keyword
+                    OR p.pph::text ILIKE :keyword
+                    OR p.aging::text ILIKE :keyword
+                    OR p.status_piutang ILIKE :keyword
+                    OR p.created_by ILIKE :keyword
+                    OR p.created_at::text ILIKE :keyword
+                    OR p.updated_by ILIKE :keyword
+                    OR p.updated_at::text ILIKE :keyword
+
+                    OR EXISTS (
+                        SELECT 1
+                        FROM public.m_customer mc_keyword
+                        WHERE mc_keyword.kode_customer = p.customer
+                          AND mc_keyword.name ILIKE :keyword
+                    )
+
+                    OR EXISTS (
+                        SELECT 1
+                        FROM public.m_referensi mr_keyword
+                        WHERE mr_keyword.kd_ref = p.cabang
+                          AND mr_keyword.jns_ref = 'cabang_id'
+                          AND mr_keyword.ur_ref ILIKE :keyword
+                    )
+
+                    OR EXISTS (
+                        SELECT 1
+                        FROM public.m_principle mp_keyword
+                        INNER JOIN public.d_penjualan dd
+                            ON dd.principle = mp_keyword.principle
+                        WHERE dd.billing_no = p.no_billing
+                          AND mp_keyword.nama_principle ILIKE :keyword
+                    )
+                )
+            `;
+
+            bind.keyword = `%${keyword}%`;
+        }
+
+        // FILTER SALES OFFICE
+        if (
+            salesOffices.length &&
+            !salesOffices.some(
+                (item) => item.toUpperCase() === 'ALL'
+            )
+        ) {
+            condition += ` AND p.cabang IN (:sales_offices) `;
+            bind.sales_offices = salesOffices;
+        }
+
+        // FILTER CUSTOMER
+        if (
+            customers.length &&
+            !customers.some(
+                (item) => item.toUpperCase() === 'ALL'
+            )
+        ) {
+            condition += ` AND p.customer IN (:customers) `;
+            bind.customers = customers;
+        }
+
+        // FILTER STATUS
+        if (status && status.toUpperCase() !== 'ALL') {
+            condition += `
+                AND UPPER(p.status_piutang) = UPPER(:status)
+            `;
+            bind.status = status;
+        }
+
+        // FILTER POSTING STATUS
+        if (
+            postingStatus &&
+            postingStatus.toUpperCase() !== 'ALL'
+        ) {
+            condition += `
+                AND p.posting_status = :posting_status
+            `;
+            bind.posting_status = postingStatus;
+        }
+
+        // FILTER CUSTOMER GROUP
+        if (
+            customerGroups.length &&
+            !customerGroups.some(
+                (item) => item.toUpperCase() === 'ALL'
+            )
+        ) {
+            condition += `
+                AND EXISTS (
+                    SELECT 1
+                    FROM public.m_top mt
+                    LEFT JOIN public.m_referensi mr
+                        ON mr.ur_ref = mt.lini
+                       AND mr.jns_ref = 'channel_id'
+                    WHERE mt.desc_cust_grp3 = p.desc_cust_grp3
+                      AND mr.kd_ref IN (:customer_groups)
+                )
+            `;
+
+            bind.customer_groups = customerGroups;
+        }
+
+        // FILTER PRINCIPAL
+        if (hasPrincipleFilter) {
+            condition += `
+                AND EXISTS (
+                    SELECT 1
+                    FROM public.d_penjualan dp_filter
+                    WHERE dp_filter.billing_no = p.no_billing
+                      AND dp_filter.principle IN (:principles)
+                )
+            `;
+
+            bind.principles = principles;
+        }
+
+        // FILTER RENTANG TANGGAL JATUH TEMPO
+        condition += `
+            AND p.jatuh_tempo::date
+                BETWEEN CAST(:start_date AS DATE)
+                    AND CAST(:end_date AS DATE)
+        `;
+
+        bind.start_date = startDate;
+        bind.end_date = endDate;
+
+        // PRINCIPAL CONDITION UNTUK ALOKASI
+        const principalCondition = hasPrincipleFilter
+            ? `AND ps.principle IN (:principles)`
+            : '';
+
+        // QUERY LIST
+        const LIST_QUERY = query.getDataPiutangCutOff
+            .replace(/:condition/g, condition)
+            .replace(
+                /:principal_condition/g,
+                principalCondition
+            );
+
+        const listData = await db.query(LIST_QUERY, {
+            replacements: {
+                ...bind,
+                has_principle_filter: hasPrincipleFilter,
+                page,
+                limit
+            },
+            type: db.QueryTypes.SELECT
+        });
+
+        // QUERY COUNT
+        const COUNT_QUERY = query.countDataPiutangCutOff
+            .replace(/:condition/g, condition);
+
+        const countData = await db.query(COUNT_QUERY, {
+            replacements: bind,
+            type: db.QueryTypes.SELECT
+        });
+
+        const totalData = Number(
+            countData?.[0]?.total || 0
+        );
+
+        const totalHalaman = Math.ceil(
+            totalData / limit
+        );
+
+        // QUERY SUMMARY
+        const SUMMARY_QUERY = query.summaryDataPiutangCutOff
+            .replace(/:condition/g, condition)
+            .replace(
+                /:principal_condition/g,
+                principalCondition
+            );
+
+        const summaryResult = await db.query(SUMMARY_QUERY, {
+            replacements: {
+                ...bind,
+                has_principle_filter: hasPrincipleFilter
+            },
+            type: db.QueryTypes.SELECT
+        });
+
+        const summary = summaryResult?.[0] || {
+            total_piutang: 0,
+            sudah_dibayar: 0,
+            outstanding: 0,
+            not_due_amount: 0,
+            due_soon_amount: 0,
+            overdue_amount: 0,
+            paid: 0,
+            not_due: 0,
+            due_soon: 0,
+            overdue: 0
+        };
+
+        return {
+            total_data: totalData,
+            total_halaman: totalHalaman,
+            limit,
+            page,
+            list_data: listData,
+            summary
+        };
+
+    } catch (error) {
+        console.error(
+            'ERROR SERVICE GET DATA PIUTANG CUT OFF:',
+            error
+        );
+
+        throw error;
+    }
+};
+
+
 exports.getDataKreasiFaktur = async (params = {}) => {
     try {
         const normalizeFilterValues = (value) => {

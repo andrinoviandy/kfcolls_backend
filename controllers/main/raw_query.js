@@ -42869,4 +42869,701 @@ SELECT
 `;
 
 
+query.getDataPiutangCutOff = `
+WITH
+-- =====================================================
+-- 1. DATA PIUTANG UTAMA
+-- =====================================================
+filtered_piutang AS MATERIALIZED (
+    SELECT p.*
+    FROM public.d_piutang p
+    WHERE 1 = 1
+        :condition
+),
+
+-- =====================================================
+-- 2. BILLING YANG RELEVAN
+-- =====================================================
+relevant_billings AS MATERIALIZED (
+    SELECT DISTINCT no_billing
+    FROM filtered_piutang
+    WHERE no_billing IS NOT NULL
+),
+
+-- =====================================================
+-- 3. PENJUALAN PER PRINCIPAL
+-- =====================================================
+sales_by_principal AS MATERIALIZED (
+    SELECT
+        dp.billing_no AS no_billing,
+        dp.principle,
+        SUM(
+            COALESCE(dp.total_penjualan, 0)
+            + COALESCE(dp.tax_amount, 0)
+        ) AS total_penjualan_principal
+    FROM relevant_billings rb
+    INNER JOIN public.d_penjualan dp
+        ON dp.billing_no = rb.no_billing
+    GROUP BY
+        dp.billing_no,
+        dp.principle
+),
+
+-- =====================================================
+-- 4. TOTAL PENJUALAN SELURUH BILLING
+-- =====================================================
+billing_sales_totals AS MATERIALIZED (
+    SELECT
+        dp.billing_no AS no_billing,
+        SUM(
+            COALESCE(dp.total_penjualan, 0)
+            + COALESCE(dp.tax_amount, 0)
+        ) AS total_penjualan_billing
+    FROM relevant_billings rb
+    INNER JOIN public.d_penjualan dp
+        ON dp.billing_no = rb.no_billing
+    GROUP BY dp.billing_no
+),
+
+-- =====================================================
+-- 5. ALOKASI PROPORSI PRINCIPAL
+-- =====================================================
+principal_allocation AS (
+    SELECT
+        rb.no_billing,
+        CASE
+            WHEN :has_principle_filter = FALSE
+                THEN 1::numeric
+
+            WHEN COALESCE(
+                MAX(bt.total_penjualan_billing), 0
+            ) = 0
+                THEN 0::numeric
+
+            ELSE
+                COALESCE(
+                    SUM(ps.total_penjualan_principal), 0
+                )
+                / NULLIF(
+                    MAX(bt.total_penjualan_billing), 0
+                )
+        END AS proporsi
+    FROM relevant_billings rb
+    LEFT JOIN sales_by_principal ps
+        ON ps.no_billing = rb.no_billing
+        :principal_condition
+    LEFT JOIN billing_sales_totals bt
+        ON bt.no_billing = rb.no_billing
+    GROUP BY rb.no_billing
+),
+
+-- =====================================================
+-- 6. PEMBAYARAN TERVERIFIKASI + COD SAMPAI END DATE
+-- =====================================================
+payment_rows AS (
+    SELECT
+        dp.no_billing,
+        dp.nominal_bayar AS nominal
+    FROM relevant_billings rb
+    INNER JOIN public.d_pembayaran dp
+        ON dp.no_billing = rb.no_billing
+
+    INNER JOIN LATERAL (
+        SELECT ds.kd_status
+        FROM public.d_status ds
+        WHERE ds.foreign_id = dp.pembayaran_id
+          AND ds.kegiatan = 'PENAGIHAN'
+          AND ds.created_at < (
+              CAST(:end_date AS DATE) + INTERVAL '1 day'
+          )
+        ORDER BY
+            ds.created_at DESC NULLS LAST,
+            ds.status_id DESC
+        LIMIT 1
+    ) status_verifikasi
+        ON UPPER(
+            COALESCE(status_verifikasi.kd_status, '')
+        ) = 'S'
+
+    WHERE dp.tanggal_pembayaran IS NOT NULL
+      AND dp.tanggal_pembayaran < (
+          CAST(:end_date AS DATE) + INTERVAL '1 day'
+      )
+
+    UNION ALL
+
+    SELECT
+        dc.no_billing,
+        dc.nominal_billing AS nominal
+    FROM relevant_billings rb
+    INNER JOIN public.d_cod dc
+        ON dc.no_billing = rb.no_billing
+    WHERE dc.tanggal_pelunasan IS NOT NULL
+      AND dc.tanggal_pelunasan < (
+          CAST(:end_date AS DATE) + INTERVAL '1 day'
+      )
+),
+
+payment_totals AS (
+    SELECT
+        no_billing,
+        COALESCE(SUM(nominal), 0) AS dibayar
+    FROM payment_rows
+    GROUP BY no_billing
+),
+
+-- =====================================================
+-- 7. TANGGAL CUT OFF
+-- =====================================================
+tanggal_acuan AS (
+    SELECT
+        CAST(:end_date AS DATE) AS tanggal_cut_off
+),
+
+-- =====================================================
+-- 8. DATA PIUTANG + PERHITUNGAN
+-- =====================================================
+piutang_data AS (
+    SELECT
+        p.piutang_id,
+        p.no_faktur,
+        p.no_billing,
+        p.document_type,
+        p.customer,
+        p.cabang,
+        p.sales,
+
+        mu.nama AS nama_sales,
+
+        p.posting_date,
+        p.jatuh_tempo,
+
+        -- NOMINAL PIUTANG SETELAH ALOKASI
+        COALESCE(p.dpp, 0)
+            * COALESCE(pa.proporsi, 1) AS dpp,
+
+        COALESCE(p.ppn, 0)
+            * COALESCE(pa.proporsi, 1) AS ppn,
+
+        COALESCE(p.pph, 0)
+            * COALESCE(pa.proporsi, 1) AS pph,
+
+        -- PEMBAYARAN SETELAH ALOKASI
+        COALESCE(pay.dibayar, 0)
+            * COALESCE(pa.proporsi, 1) AS dibayar,
+
+        -- OUTSTANDING SETELAH ALOKASI
+        (
+            (
+                COALESCE(p.dpp, 0)
+                + COALESCE(p.ppn, 0)
+                - COALESCE(pay.dibayar, 0)
+            )
+            * COALESCE(pa.proporsi, 1)
+        ) AS outstanding,
+
+        -- AGING BERDASARKAN TANGGAL JATUH TEMPO
+        CASE
+            WHEN p.jatuh_tempo IS NOT NULL
+            THEN (
+                ta.tanggal_cut_off
+                - p.jatuh_tempo::date
+            )
+            ELSE NULL
+        END AS aging,
+
+        CASE
+            WHEN p.jatuh_tempo IS NOT NULL
+            THEN (
+                ta.tanggal_cut_off
+                - p.jatuh_tempo::date
+            )
+            ELSE NULL
+        END AS aging_standar,
+
+        CASE
+            WHEN p.jatuh_tempo IS NOT NULL
+            THEN (
+                ta.tanggal_cut_off
+                - p.jatuh_tempo::date
+            )
+            ELSE NULL
+        END AS aging_top,
+
+        -- KELOMPOK AGING BERDASARKAN JATUH TEMPO
+        CASE
+            WHEN p.jatuh_tempo IS NULL
+                THEN NULL
+
+            WHEN ta.tanggal_cut_off -
+                 p.jatuh_tempo::date < 0
+                THEN 'Belum JTO'
+
+            WHEN ta.tanggal_cut_off -
+                 p.jatuh_tempo::date <= 30
+                THEN '0-30'
+
+            WHEN ta.tanggal_cut_off -
+                 p.jatuh_tempo::date <= 45
+                THEN '31-45'
+
+            WHEN ta.tanggal_cut_off -
+                 p.jatuh_tempo::date <= 60
+                THEN '46-60'
+
+            WHEN ta.tanggal_cut_off -
+                 p.jatuh_tempo::date <= 90
+                THEN '61-90'
+
+            WHEN ta.tanggal_cut_off -
+                 p.jatuh_tempo::date <= 180
+                THEN '91-180'
+
+            WHEN ta.tanggal_cut_off -
+                 p.jatuh_tempo::date <= 360
+                THEN '181-360'
+
+            ELSE '>360'
+        END AS ur_aging_standar,
+
+        CASE
+            WHEN p.jatuh_tempo IS NULL
+                THEN NULL
+
+            WHEN p.jatuh_tempo::date >
+                 ta.tanggal_cut_off
+                THEN 'Belum JTO'
+
+            WHEN ta.tanggal_cut_off -
+                 p.jatuh_tempo::date <= 30
+                THEN '0-30'
+
+            WHEN ta.tanggal_cut_off -
+                 p.jatuh_tempo::date <= 45
+                THEN '31-45'
+
+            WHEN ta.tanggal_cut_off -
+                 p.jatuh_tempo::date <= 60
+                THEN '46-60'
+
+            WHEN ta.tanggal_cut_off -
+                 p.jatuh_tempo::date <= 90
+                THEN '61-90'
+
+            WHEN ta.tanggal_cut_off -
+                 p.jatuh_tempo::date <= 180
+                THEN '91-180'
+
+            WHEN ta.tanggal_cut_off -
+                 p.jatuh_tempo::date <= 360
+                THEN '181-360'
+
+            ELSE '>360'
+        END AS ur_aging_top,
+
+        -- STATUS PIUTANG PADA TANGGAL CUT OFF
+        CASE
+            WHEN (
+                (
+                    COALESCE(p.dpp, 0)
+                    + COALESCE(p.ppn, 0)
+                    - COALESCE(pay.dibayar, 0)
+                )
+                * COALESCE(pa.proporsi, 1)
+            ) <= 0
+                THEN 'PAID'
+
+            WHEN p.jatuh_tempo::date <
+                 ta.tanggal_cut_off
+                THEN 'OVERDUE'
+
+            WHEN p.jatuh_tempo::date <=
+                 ta.tanggal_cut_off + 7
+                THEN 'DUE_SOON'
+
+            ELSE 'NOT_DUE'
+        END AS status_piutang,
+
+        p.created_by,
+        p.created_at,
+        p.updated_by,
+        p.updated_at,
+        p.desc_cust_grp3,
+        p.channel_id,
+
+        mt.lini,
+        mt.top
+
+    FROM filtered_piutang p
+
+    CROSS JOIN tanggal_acuan ta
+
+    LEFT JOIN public.m_user mu
+        ON mu.kode_sales = p.sales
+
+    LEFT JOIN public.m_top mt
+        ON REPLACE(
+            LOWER(mt.desc_cust_grp3),
+            ' ',
+            ''
+        ) = REPLACE(
+            LOWER(p.desc_cust_grp3),
+            ' ',
+            ''
+        )
+
+    LEFT JOIN payment_totals pay
+        ON pay.no_billing = p.no_billing
+
+    LEFT JOIN principal_allocation pa
+        ON pa.no_billing = p.no_billing
+)
+
+-- =====================================================
+-- 9. HASIL AKHIR + PAGINATION
+-- =====================================================
+SELECT
+    p.piutang_id,
+    p.no_faktur,
+    p.no_billing,
+    p.document_type,
+    p.customer,
+    p.cabang,
+
+    mc.name AS customer_name,
+    mr_cabang.ur_ref AS name_cabang,
+
+    p.sales,
+    p.nama_sales,
+    p.posting_date,
+    p.jatuh_tempo,
+
+    p.dpp,
+    p.ppn,
+    p.pph,
+    p.dibayar,
+    p.outstanding,
+
+    p.aging,
+    p.aging_standar,
+    p.aging_top,
+    p.ur_aging_standar,
+    p.ur_aging_top,
+
+    p.status_piutang,
+
+    p.created_by,
+    p.created_at,
+    p.updated_by,
+    p.updated_at,
+
+    p.desc_cust_grp3,
+    p.channel_id,
+    p.lini,
+    p.top
+
+FROM piutang_data p
+
+LEFT JOIN public.m_customer mc
+    ON mc.kode_customer = p.customer
+
+LEFT JOIN public.m_referensi mr_cabang
+    ON mr_cabang.kd_ref = p.cabang
+   AND mr_cabang.jns_ref = 'cabang_id'
+
+ORDER BY
+    p.jatuh_tempo ASC NULLS LAST,
+    p.no_billing DESC NULLS LAST,
+    p.piutang_id DESC
+
+OFFSET ((:page - 1) * :limit) ROWS
+FETCH NEXT :limit ROWS ONLY
+`;
+
+
+query.countDataPiutangCutOff = `
+SELECT
+    COUNT(p.piutang_id) AS total
+FROM public.d_piutang p
+WHERE 1 = 1
+    :condition
+`;
+
+
+query.summaryDataPiutangCutOff = `
+WITH
+-- =====================================================
+-- 1. DATA PIUTANG UTAMA
+-- =====================================================
+filtered_piutang AS MATERIALIZED (
+    SELECT p.*
+    FROM public.d_piutang p
+    WHERE 1 = 1
+        :condition
+),
+
+-- =====================================================
+-- 2. BILLING RELEVAN
+-- =====================================================
+relevant_billings AS MATERIALIZED (
+    SELECT DISTINCT no_billing
+    FROM filtered_piutang
+    WHERE no_billing IS NOT NULL
+),
+
+-- =====================================================
+-- 3. PENJUALAN PER PRINCIPAL
+-- =====================================================
+sales_by_principal AS MATERIALIZED (
+    SELECT
+        dp.billing_no AS no_billing,
+        dp.principle,
+        SUM(
+            COALESCE(dp.total_penjualan, 0)
+            + COALESCE(dp.tax_amount, 0)
+        ) AS total_penjualan_principal
+    FROM relevant_billings rb
+    INNER JOIN public.d_penjualan dp
+        ON dp.billing_no = rb.no_billing
+    GROUP BY
+        dp.billing_no,
+        dp.principle
+),
+
+-- =====================================================
+-- 4. TOTAL PENJUALAN BILLING
+-- =====================================================
+billing_sales_totals AS MATERIALIZED (
+    SELECT
+        dp.billing_no AS no_billing,
+        SUM(
+            COALESCE(dp.total_penjualan, 0)
+            + COALESCE(dp.tax_amount, 0)
+        ) AS total_penjualan_billing
+    FROM relevant_billings rb
+    INNER JOIN public.d_penjualan dp
+        ON dp.billing_no = rb.no_billing
+    GROUP BY dp.billing_no
+),
+
+-- =====================================================
+-- 5. ALOKASI PRINCIPAL
+-- =====================================================
+principal_allocation AS (
+    SELECT
+        rb.no_billing,
+        CASE
+            WHEN :has_principle_filter = FALSE
+                THEN 1::numeric
+
+            WHEN COALESCE(
+                MAX(bt.total_penjualan_billing), 0
+            ) = 0
+                THEN 0::numeric
+
+            ELSE
+                COALESCE(
+                    SUM(ps.total_penjualan_principal), 0
+                )
+                / NULLIF(
+                    MAX(bt.total_penjualan_billing), 0
+                )
+        END AS proporsi
+    FROM relevant_billings rb
+    LEFT JOIN sales_by_principal ps
+        ON ps.no_billing = rb.no_billing
+        :principal_condition
+    LEFT JOIN billing_sales_totals bt
+        ON bt.no_billing = rb.no_billing
+    GROUP BY rb.no_billing
+),
+
+-- =====================================================
+-- 6. PEMBAYARAN SAMPAI TANGGAL CUT OFF
+-- =====================================================
+payment_rows AS (
+    SELECT
+        dp.no_billing,
+        dp.nominal_bayar AS nominal
+    FROM relevant_billings rb
+    INNER JOIN public.d_pembayaran dp
+        ON dp.no_billing = rb.no_billing
+
+    INNER JOIN LATERAL (
+        SELECT ds.kd_status
+        FROM public.d_status ds
+        WHERE ds.foreign_id = dp.pembayaran_id
+          AND ds.kegiatan = 'PENAGIHAN'
+          AND ds.created_at < (
+              CAST(:end_date AS DATE) + INTERVAL '1 day'
+          )
+        ORDER BY
+            ds.created_at DESC NULLS LAST,
+            ds.status_id DESC
+        LIMIT 1
+    ) status_verifikasi
+        ON UPPER(
+            COALESCE(status_verifikasi.kd_status, '')
+        ) = 'S'
+
+    WHERE dp.tanggal_pembayaran IS NOT NULL
+      AND dp.tanggal_pembayaran < (
+          CAST(:end_date AS DATE) + INTERVAL '1 day'
+      )
+
+    UNION ALL
+
+    SELECT
+        dc.no_billing,
+        dc.nominal_billing AS nominal
+    FROM relevant_billings rb
+    INNER JOIN public.d_cod dc
+        ON dc.no_billing = rb.no_billing
+    WHERE dc.tanggal_pelunasan IS NOT NULL
+      AND dc.tanggal_pelunasan < (
+          CAST(:end_date AS DATE) + INTERVAL '1 day'
+      )
+),
+
+payment_totals AS (
+    SELECT
+        no_billing,
+        COALESCE(SUM(nominal), 0) AS dibayar
+    FROM payment_rows
+    GROUP BY no_billing
+),
+
+-- =====================================================
+-- 7. TANGGAL CUT OFF
+-- =====================================================
+tanggal_acuan AS (
+    SELECT
+        CAST(:end_date AS DATE) AS tanggal_cut_off
+),
+
+-- =====================================================
+-- 8. PERHITUNGAN PIUTANG
+-- =====================================================
+piutang_data AS (
+    SELECT
+        p.piutang_id,
+        p.no_billing,
+
+        (
+            COALESCE(p.dpp, 0)
+            + COALESCE(p.ppn, 0)
+        ) * COALESCE(pa.proporsi, 1) AS total_piutang,
+
+        COALESCE(pay.dibayar, 0)
+            * COALESCE(pa.proporsi, 1) AS dibayar,
+
+        (
+            (
+                COALESCE(p.dpp, 0)
+                + COALESCE(p.ppn, 0)
+                - COALESCE(pay.dibayar, 0)
+            )
+            * COALESCE(pa.proporsi, 1)
+        ) AS outstanding,
+
+        CASE
+            WHEN (
+                (
+                    COALESCE(p.dpp, 0)
+                    + COALESCE(p.ppn, 0)
+                    - COALESCE(pay.dibayar, 0)
+                )
+                * COALESCE(pa.proporsi, 1)
+            ) <= 0
+                THEN 'PAID'
+
+            WHEN p.jatuh_tempo::date <
+                 ta.tanggal_cut_off
+                THEN 'OVERDUE'
+
+            WHEN p.jatuh_tempo::date <=
+                 ta.tanggal_cut_off + 7
+                THEN 'DUE_SOON'
+
+            ELSE 'NOT_DUE'
+        END AS status_piutang
+
+    FROM filtered_piutang p
+
+    CROSS JOIN tanggal_acuan ta
+
+    LEFT JOIN payment_totals pt
+        ON pt.no_billing = p.no_billing
+
+    LEFT JOIN payment_totals pay
+        ON pay.no_billing = p.no_billing
+
+    LEFT JOIN principal_allocation pa
+        ON pa.no_billing = p.no_billing
+)
+
+-- =====================================================
+-- 9. SUMMARY
+-- =====================================================
+SELECT
+    COALESCE(
+        SUM(p.total_piutang), 0
+    ) AS total_piutang,
+
+    COALESCE(
+        SUM(p.dibayar), 0
+    ) AS sudah_dibayar,
+
+    COALESCE(
+        SUM(p.outstanding), 0
+    ) AS outstanding,
+
+    -- NOMINAL OUTSTANDING BELUM JATUH TEMPO
+    COALESCE(
+        SUM(p.outstanding) FILTER (
+            WHERE p.status_piutang = 'NOT_DUE'
+        ),
+        0
+    ) AS not_due_amount,
+
+    -- NOMINAL OUTSTANDING JATUH TEMPO 7 HARI KE DEPAN
+    COALESCE(
+        SUM(p.outstanding) FILTER (
+            WHERE p.status_piutang = 'DUE_SOON'
+        ),
+        0
+    ) AS due_soon_amount,
+
+    -- NOMINAL OUTSTANDING SUDAH JATUH TEMPO
+    COALESCE(
+        SUM(p.outstanding) FILTER (
+            WHERE p.status_piutang = 'OVERDUE'
+        ),
+        0
+    ) AS overdue_amount,
+
+    -- JUMLAH FAKTUR LUNAS
+    COUNT(*) FILTER (
+        WHERE p.status_piutang = 'PAID'
+    ) AS paid,
+
+    -- JUMLAH FAKTUR BELUM JATUH TEMPO
+    COUNT(*) FILTER (
+        WHERE p.status_piutang = 'NOT_DUE'
+    ) AS not_due,
+
+    -- JUMLAH FAKTUR JATUH TEMPO 7 HARI KE DEPAN
+    COUNT(*) FILTER (
+        WHERE p.status_piutang = 'DUE_SOON'
+    ) AS due_soon,
+
+    -- JUMLAH FAKTUR OVERDUE
+    COUNT(*) FILTER (
+        WHERE p.status_piutang = 'OVERDUE'
+    ) AS overdue
+
+FROM piutang_data p
+`;
+
+
 module.exports = query;
