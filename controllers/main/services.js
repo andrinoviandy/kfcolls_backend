@@ -4039,11 +4039,13 @@ exports.getDataPelanggan = async (params) => {
     }
 };
 
+
 exports.insertUser = async (payload, transaction) => {
     const checkNip = await model.m_user.count({
         where: { nip: payload?.nip },
         transaction
     });
+
     if (checkNip > 0) {
         throw new Error('NIP Sudah Terdaftar !');
     }
@@ -4052,6 +4054,7 @@ exports.insertUser = async (payload, transaction) => {
         where: { username: payload?.username },
         transaction
     });
+
     if (checkUsername > 0) {
         throw new Error('Username Sudah Terdaftar !');
     }
@@ -4067,6 +4070,7 @@ exports.insertUser = async (payload, transaction) => {
         nama: payload?.nama,
         email: payload?.email,
         no_telepon: payload?.no_telepon,
+        kode_sales: payload?.kode_sales || null,
         tipe_user: payload?.tipe_user,
         flag_aktif: payload?.flag_aktif,
         created_by: payload?.created_by,
@@ -4090,22 +4094,29 @@ exports.insertUser = async (payload, transaction) => {
         nama: user.nama,
         email: user.email,
         no_telepon: user.no_telepon,
+        kode_sales: user.kode_sales,
         tipe_user: user.tipe_user,
         flag_aktif: user.flag_aktif
     };
 };
 
+
 exports.updateUser = async (payload, transaction) => {
     const userId = payload?.user_id;
+
     if (!userId) {
         throw new Error('user_id wajib diisi');
     }
 
     if (payload?.nip) {
         const duplicateNip = await model.m_user.count({
-            where: { nip: payload.nip, user_id: { [Op.ne]: userId } },
+            where: {
+                nip: payload.nip,
+                user_id: { [Op.ne]: userId }
+            },
             transaction
         });
+
         if (duplicateNip > 0) {
             throw new Error('NIP Sudah Terdaftar !');
         }
@@ -4113,21 +4124,27 @@ exports.updateUser = async (payload, transaction) => {
 
     if (payload?.username) {
         const duplicateUsername = await model.m_user.count({
-            where: { username: payload.username, user_id: { [Op.ne]: userId } },
+            where: {
+                username: payload.username,
+                user_id: { [Op.ne]: userId }
+            },
             transaction
         });
+
         if (duplicateUsername > 0) {
             throw new Error('Username Sudah Terdaftar !');
         }
     }
 
     const updatedAt = new Date();
+
     const [updatedUserCount] = await model.m_user.update({
         username: payload?.username,
         nip: payload?.nip,
         nama: payload?.nama,
         email: payload?.email,
         no_telepon: payload?.no_telepon,
+        kode_sales: payload?.kode_sales || null,
         tipe_user: payload?.tipe_user,
         flag_aktif: payload?.flag_aktif,
         updated_by: payload?.updated_by,
@@ -4146,7 +4163,10 @@ exports.updateUser = async (payload, transaction) => {
         updated_by: payload?.updated_by,
         updated_at: updatedAt
     }, {
-        where: { user_id: userId, is_aktif: 'Y' },
+        where: {
+            user_id: userId,
+            is_aktif: 'Y'
+        },
         transaction
     });
 

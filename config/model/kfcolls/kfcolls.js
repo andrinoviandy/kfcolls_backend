@@ -5347,6 +5347,10 @@ exports.M_USER = db.define('m_user',
             type: DataTypes.STRING,
             field: 'no_telepon'
         },
+        kode_sales: {
+            type: DataTypes.STRING,
+            field: 'kode_sales'
+        },
         tipe_user: {
             type: DataTypes.STRING,
             field: 'tipe_user'
