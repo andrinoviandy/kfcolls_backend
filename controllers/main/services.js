@@ -5220,7 +5220,323 @@ exports.updateFakturPetugas = async (payload, transaction) => {
     }));
 };
 
+// exports.getDataFakturPetugas = async (params = {}) => {
+//     try {
+//         const normalizeFilterValues = (value) => {
+//             const values = Array.isArray(value) ? value : [value];
 
+//             return values
+//                 .filter((item) => item !== undefined && item !== null)
+//                 .map((item) => String(item).trim())
+//                 .filter(Boolean);
+//         };
+
+//         // PAGINATION
+//         const page = Math.max(
+//             1,
+//             Math.trunc(Number(params.page) || 1)
+//         );
+
+//         const limit = Math.min(
+//             100,
+//             Math.max(1, Math.trunc(Number(params.limit) || 10))
+//         );
+
+//         const offset = (page - 1) * limit;
+
+//         // FILTER
+//         const keyword = String(params.keyword || '').trim();
+//         const kegiatan = String(
+//             params.kegiatan || 'ALL'
+//         ).trim().toUpperCase();
+
+//         const salesOffices = normalizeFilterValues(
+//             params.sales_office ?? params['sales_office[]']
+//         );
+
+//         const customers = normalizeFilterValues(
+//             params.customer ?? params['customer[]']
+//         );
+
+//         const status = String(
+//             params.status || 'ALL'
+//         ).trim().toUpperCase();
+
+//         const startDate = String(params.start_date || '').trim();
+//         const endDate = String(params.end_date || '').trim();
+
+//         let condition = '';
+
+//         const bind = {
+//             limit,
+//             offset
+//         };
+
+//         // FILTER CABANG BERDASARKAN ROLE
+//         if (
+//             ['02', '03'].includes(
+//                 String(params?.dataUser?.role_id || '')
+//             )
+//         ) {
+//             condition += `
+//                 AND p.cabang = :role_cabang
+//             `;
+
+//             bind.role_cabang = params.dataUser.cabang_id;
+//         }
+
+//         // FILTER KEYWORD
+//         if (keyword) {
+//             condition += `
+//                 AND (
+//                     p.no_faktur ILIKE :keyword
+//                     OR p.no_billing ILIKE :keyword
+//                     OR p.customer ILIKE :keyword
+//                     OR p.sales ILIKE :keyword
+//                     OR p.nama_sales ILIKE :keyword
+//                     OR p.cabang ILIKE :keyword
+//                     OR p.document_type ILIKE :keyword
+//                     OR p.posting_date::text ILIKE :keyword
+//                     OR p.jatuh_tempo::text ILIKE :keyword
+//                     OR mc.name ILIKE :keyword
+//                     OR mr.ur_ref ILIKE :keyword
+
+//                     OR EXISTS (
+//                         SELECT 1
+//                         FROM public.d_penjualan dd
+//                         JOIN public.m_principle mp
+//                           ON mp.principle = dd.principle
+//                         WHERE dd.billing_no = p.no_billing
+//                           AND mp.nama_principle ILIKE :keyword
+//                     )
+//                 )
+//             `;
+
+//             bind.keyword = `%${keyword}%`;
+//         }
+
+//         // FILTER CABANG
+//         if (
+//             salesOffices.length &&
+//             !salesOffices.some((item) => item.toUpperCase() === 'ALL')
+//         ) {
+//             condition += `
+//                 AND p.cabang IN (:sales_offices)
+//             `;
+
+//             bind.sales_offices = salesOffices;
+//         }
+
+//         // FILTER CUSTOMER
+//         if (
+//             customers.length &&
+//             !customers.some((item) => item.toUpperCase() === 'ALL')
+//         ) {
+//             condition += `
+//                 AND p.customer IN (:customers)
+//             `;
+
+//             bind.customers = customers;
+//         }
+
+//         // FILTER KEGIATAN
+//         if (kegiatan !== 'ALL') {
+//             if (!['TUKAR_FAKTUR', 'PENAGIHAN'].includes(kegiatan)) {
+//                 throw new Error(
+//                     'Kegiatan hanya boleh TUKAR_FAKTUR atau PENAGIHAN'
+//                 );
+//             }
+
+//             if (kegiatan === 'TUKAR_FAKTUR') {
+//                 condition += `
+//                     AND fp.fp_tukar_id IS NOT NULL
+//                 `;
+//             }
+
+//             if (kegiatan === 'PENAGIHAN') {
+//                 condition += `
+//                     AND fp.fp_penagihan_id IS NOT NULL
+//                 `;
+//             }
+//         }
+
+//         // FILTER STATUS
+//         if (status !== 'ALL') {
+//             const allowedStatus = [
+//                 'BELUM_DITUGASKAN',
+//                 'SUDAH_DITUGASKAN_TUKAR_FAKTUR',
+//                 'SUDAH_DITUGASKAN_PENAGIHAN',
+//                 'SUDAH_DITUGASKAN_KEDUANYA',
+//                 'TUKAR_FAKTUR_ACCEPT',
+//                 'TUKAR_FAKTUR_REJECT',
+//                 'PENAGIHAN_ACCEPT',
+//                 'PENAGIHAN_REJECT',
+//                 'FAKTUR_KEMBALI_1',
+//                 'FAKTUR_KEMBALI_2'
+//             ];
+
+//             if (!allowedStatus.includes(status)) {
+//                 throw new Error(`Status tidak valid: ${status}`);
+//             }
+
+//             if (status === 'BELUM_DITUGASKAN') {
+//                 condition += `
+//                         AND fp.fp_tukar_id IS NULL
+//                         AND fp.fp_penagihan_id IS NULL
+//                     `;
+//             } else if (status === 'SUDAH_DITUGASKAN_TUKAR_FAKTUR') {
+//                 condition += `
+//                         AND (
+//                             fp.fp_tukar_id IS NOT NULL
+//                             AND fp.fp_penagihan_id IS NULL
+//                         )
+//                     `;
+//             } else if (status === 'SUDAH_DITUGASKAN_PENAGIHAN') {
+//                 condition += `
+//                         AND (
+//                             fp.fp_tukar_id IS NULL
+//                             AND fp.fp_penagihan_id IS NOT NULL
+//                         )
+//                     `;
+//             } else if (status === 'SUDAH_DITUGASKAN_KEDUANYA') {
+//                 condition += `
+//                         AND (
+//                             fp.fp_tukar_id IS NOT NULL
+//                             AND fp.fp_penagihan_id IS NOT NULL
+//                         )
+//                     `;
+//             } else if (status === 'TUKAR_FAKTUR_ACCEPT') {
+//                 condition += `
+//                     AND fp.fp_tukar_id IS NOT NULL AND fp.status_tukar_faktur = 'A'
+//                     `;
+//             } else if (status === 'TUKAR_FAKTUR_REJECT') {
+//                 condition += `
+//                     AND fp.fp_tukar_id IS NOT NULL AND fp.status_tukar_faktur = 'C'
+//                     `;
+//             } else if (kegiatan === 'PENAGIHAN_ACCEPT') {
+//                 condition += `
+//                     AND fp.fp_penagihan_id IS NOT NULL AND fp.status_penagihan = 'A'
+//                     `;
+//             } else if (kegiatan === 'PENAGIHAN_REJECT') {
+//                 condition += `
+//                     AND fp.fp_penagihan_id IS NOT NULL AND fp.status_penagihan = 'C'
+//                     `;
+//             } else if (kegiatan === 'FAKTUR_KEMBALI_1') {
+//                 condition += `
+//                     AND fp.fp_tukar_id IS NOT NULL AND fp.status_tukar_faktur = 'K'
+//                     `;
+//             } else if (kegiatan === 'FAKTUR_KEMBALI_2') {
+//                 condition += `
+//                     AND fp.fp_penagihan_id IS NOT NULL AND fp.status_penagihan = 'K'
+//                     `;
+//             }
+//         }
+
+//         // FILTER TANGGAL AWAL
+//         if (startDate) {
+//             condition += `
+//                 AND p.posting_date >= :start_date
+//             `;
+
+//             bind.start_date = startDate;
+//         }
+
+//         // FILTER TANGGAL AKHIR
+//         if (endDate) {
+//             condition += `
+//                 AND p.posting_date < (
+//                     CAST(:end_date AS date) + INTERVAL '1 day'
+//                 )
+//             `;
+
+//             bind.end_date = endDate;
+//         }
+
+//         // QUERY
+//         const listQuery = query.getDataFakturPetugas.replace(
+//             /:condition/g,
+//             condition
+//         );
+
+//         const countQuery = query.countDataFakturPetugas.replace(
+//             /:condition/g,
+//             condition
+//         );
+
+//         const summaryQuery = query.summaryDataFakturPetugas.replace(
+//             /:condition/g,
+//             condition
+//         );
+
+//         // EKSEKUSI PARALEL
+//         const [listData, countData, summaryResult] = await Promise.all([
+//             db.query(listQuery, {
+//                 replacements: bind,
+//                 type: db.QueryTypes.SELECT,
+//             }),
+
+//             db.query(countQuery, {
+//                 replacements: bind,
+//                 type: db.QueryTypes.SELECT,
+//             }),
+
+//             db.query(summaryQuery, {
+//                 replacements: bind,
+//                 type: db.QueryTypes.SELECT
+//             })
+//         ]);
+
+//         // PAGINATION RESULT
+//         const totalData = Number(countData?.[0]?.total || 0);
+//         const totalHalaman = Math.ceil(totalData / limit);
+
+//         // SUMMARY
+
+//         // SUMMARY
+//         const summary = summaryResult?.[0] || {};
+
+//         return {
+//             total_data: totalData,
+//             total_halaman: totalHalaman,
+//             limit,
+//             page,
+//             list_data: listData || [],
+//             summary: {
+//                 total_faktur: Number(summary.total_faktur || 0),
+//                 sudah_ditugaskan: Number(summary.sudah_ditugaskan || 0),
+//                 belum_ditugaskan: Number(summary.belum_ditugaskan || 0),
+
+//                 faktur_kembali_kendala_customer: Number(
+//                     summary.faktur_kembali_kendala_customer || 0
+//                 ),
+//                 faktur_kembali_tukar_faktur_accept: Number(
+//                     summary.faktur_kembali_tukar_faktur_accept || 0
+//                 ),
+
+//                 faktur_kembali_tukar_faktur_reject: Number(
+//                     summary.faktur_kembali_tukar_faktur_reject || 0
+//                 ),
+
+//                 faktur_kembali_penagihan_accept: Number(
+//                     summary.faktur_kembali_penagihan_accept || 0
+//                 ),
+
+//                 faktur_kembali_penagihan_reject: Number(
+//                     summary.faktur_kembali_penagihan_reject || 0
+//                 )
+//             }
+//         };
+
+
+//     } catch (error) {
+//         console.error(
+//             'ERROR SERVICE GET DATA FAKTUR PETUGAS:',
+//             error
+//         );
+
+//         throw error;
+//     }
+// };
 
 exports.getDataFakturPetugas = async (params = {}) => {
     try {
@@ -5368,7 +5684,8 @@ exports.getDataFakturPetugas = async (params = {}) => {
                 'BELUM_DITUGASKAN',
                 'SUDAH_DITUGASKAN_TUKAR_FAKTUR',
                 'SUDAH_DITUGASKAN_PENAGIHAN',
-                'SUDAH_DITUGASKAN_KEDUANYA',
+                'TUKAR_FAKTUR_MENUNGGU',
+                'PENAGIHAN_MENUNGGU',
                 'TUKAR_FAKTUR_ACCEPT',
                 'TUKAR_FAKTUR_REJECT',
                 'PENAGIHAN_ACCEPT',
@@ -5388,24 +5705,21 @@ exports.getDataFakturPetugas = async (params = {}) => {
                     `;
             } else if (status === 'SUDAH_DITUGASKAN_TUKAR_FAKTUR') {
                 condition += `
-                        AND (
-                            fp.fp_tukar_id IS NOT NULL
-                            AND fp.fp_penagihan_id IS NULL
-                        )
+                    AND fp.fp_tukar_id IS NOT NULL
                     `;
             } else if (status === 'SUDAH_DITUGASKAN_PENAGIHAN') {
                 condition += `
-                        AND (
-                            fp.fp_tukar_id IS NULL
-                            AND fp.fp_penagihan_id IS NOT NULL
-                        )
+                    AND fp.fp_penagihan_id IS NOT NULL
                     `;
-            } else if (status === 'SUDAH_DITUGASKAN_KEDUANYA') {
+            } else if (status === 'TUKAR_FAKTUR_MENUNGGU') {
                 condition += `
-                        AND (
-                            fp.fp_tukar_id IS NOT NULL
-                            AND fp.fp_penagihan_id IS NOT NULL
-                        )
+                    AND fp.fp_tukar_id IS NOT NULL
+                    AND COALESCE(fp.status_tukar_faktur, '') NOT IN ('A', 'C')
+                    `;
+            } else if (status === 'PENAGIHAN_MENUNGGU') {
+                condition += `
+                    AND fp.fp_penagihan_id IS NOT NULL
+                    AND COALESCE(fp.status_penagihan, '') NOT IN ('A', 'C')
                     `;
             } else if (status === 'TUKAR_FAKTUR_ACCEPT') {
                 condition += `
@@ -5415,21 +5729,21 @@ exports.getDataFakturPetugas = async (params = {}) => {
                 condition += `
                     AND fp.fp_tukar_id IS NOT NULL AND fp.status_tukar_faktur = 'C'
                     `;
-            } else if (kegiatan === 'PENAGIHAN_ACCEPT') {
+            } else if (status === 'PENAGIHAN_ACCEPT') {
                 condition += `
                     AND fp.fp_penagihan_id IS NOT NULL AND fp.status_penagihan = 'A'
                     `;
-            } else if (kegiatan === 'PENAGIHAN_REJECT') {
+            } else if (status === 'PENAGIHAN_REJECT') {
                 condition += `
                     AND fp.fp_penagihan_id IS NOT NULL AND fp.status_penagihan = 'C'
                     `;
-            } else if (kegiatan === 'FAKTUR_KEMBALI_1') {
+            } else if (status === 'FAKTUR_KEMBALI_1') {
                 condition += `
-                    AND fp.fp_tukar_id IS NOT NULL AND fp.status_tukar_faktur = 'K'
+                    AND fp.fp_kembali_tukar_id IS NOT NULL
                     `;
-            } else if (kegiatan === 'FAKTUR_KEMBALI_2') {
+            } else if (status === 'FAKTUR_KEMBALI_2') {
                 condition += `
-                    AND fp.fp_penagihan_id IS NOT NULL AND fp.status_penagihan = 'K'
+                    AND fp.fp_kembali_penagihan_id IS NOT NULL
                     `;
             }
         }
@@ -5506,25 +5820,40 @@ exports.getDataFakturPetugas = async (params = {}) => {
             summary: {
                 total_faktur: Number(summary.total_faktur || 0),
                 sudah_ditugaskan: Number(summary.sudah_ditugaskan || 0),
+                sudah_ditugaskan_tukar_faktur: Number(
+                    summary.sudah_ditugaskan_tukar_faktur || 0
+                ),
+                sudah_ditugaskan_penagihan: Number(
+                    summary.sudah_ditugaskan_penagihan || 0
+                ),
                 belum_ditugaskan: Number(summary.belum_ditugaskan || 0),
 
+                faktur_kembali_tukar_faktur: Number(
+                    summary.faktur_kembali_tukar_faktur || 0
+                ),
+                faktur_kembali_penagihan: Number(
+                    summary.faktur_kembali_penagihan || 0
+                ),
                 faktur_kembali_kendala_customer: Number(
                     summary.faktur_kembali_kendala_customer || 0
                 ),
                 faktur_kembali_tukar_faktur_accept: Number(
                     summary.faktur_kembali_tukar_faktur_accept || 0
                 ),
-
                 faktur_kembali_tukar_faktur_reject: Number(
                     summary.faktur_kembali_tukar_faktur_reject || 0
                 ),
-
+                faktur_kembali_tukar_faktur_menunggu: Number(
+                    summary.faktur_kembali_tukar_faktur_menunggu || 0
+                ),
                 faktur_kembali_penagihan_accept: Number(
                     summary.faktur_kembali_penagihan_accept || 0
                 ),
-
                 faktur_kembali_penagihan_reject: Number(
                     summary.faktur_kembali_penagihan_reject || 0
+                ),
+                faktur_kembali_penagihan_menunggu: Number(
+                    summary.faktur_kembali_penagihan_menunggu || 0
                 )
             }
         };
@@ -5539,7 +5868,6 @@ exports.getDataFakturPetugas = async (params = {}) => {
         throw error;
     }
 };
-
 
 exports.getDataTukarFaktur = async (params = {}) => {
     try {
