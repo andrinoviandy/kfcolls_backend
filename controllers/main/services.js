@@ -2702,7 +2702,6 @@ exports.getDataMasterTarget = async (params = {}) => {
 //     }
 // };
 
-
 exports.getDataPiutang = async (params) => {
     try {
         const normalizeFilterValues = (value) => {
@@ -2745,6 +2744,10 @@ exports.getDataPiutang = async (params) => {
             !principles.some(
                 (item) => item.toUpperCase() === 'ALL'
             );
+
+        const statusJto = String(
+            params?.status_jto || 'ALL'
+        ).trim();
 
         const startDate = String(params?.start_date || '').trim();
         const endDate = String(params?.end_date || '').trim();
@@ -2879,6 +2882,26 @@ exports.getDataPiutang = async (params) => {
             bind.principles = principles;
         }
 
+        // FILTER STATUS JTO
+        if (statusJto && statusJto.toUpperCase() !== 'ALL') {
+            const statusJtoNormalized = statusJto.toUpperCase();
+
+            if (statusJtoNormalized === 'BELUM JTO') {
+                condition += `
+            AND p.jatuh_tempo::date > CURRENT_DATE + 7
+        `;
+            } else if (statusJtoNormalized === 'AKAN JTO') {
+                condition += `
+            AND p.jatuh_tempo::date >= CURRENT_DATE
+            AND p.jatuh_tempo::date <= CURRENT_DATE + 7
+        `;
+            } else if (statusJtoNormalized === 'SUDAH JTO') {
+                condition += `
+            AND p.jatuh_tempo::date < CURRENT_DATE
+        `;
+            }
+        }
+
         // FILTER START DATE
         if (startDate) {
             condition += `
@@ -2993,7 +3016,6 @@ exports.getDataPiutang = async (params) => {
         throw error;
     }
 };
-
 
 exports.getDataPiutangCutOff = async (params) => {
     try {
