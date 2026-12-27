@@ -2231,3 +2231,203 @@ dashboardHandlers.forEach((handlerName) => {
         }
     };
 });
+
+exports.getTotalDaftarPekerjaan = async (req, res) => {
+    try {
+        const params = {
+            ...req.query,
+            dataUser: req.user || req.dataUser || null
+        };
+
+        const result = await serviceMain.getTotalDaftarPekerjaan(params);
+
+        res.status(statusCode.success).json(successMessage(result));
+    } catch (error) {
+        console.log(error, 'ERROR GET TOTAL DAFTAR PEKERJAAN');
+
+        res.status(statusCode.error).json(errorMessage(error));
+    }
+};
+
+
+exports.getDaftarPekerjaanPenugasanTukarFaktur = async (req, res) => {
+    try {
+        const params = {
+            ...req.query,
+            dataUser: req.user || req.dataUser || null
+        };
+
+        const result = await serviceMain.getDaftarPekerjaanPenugasanTukarFaktur(params);
+
+        res.status(statusCode.success).json(successMessage(result));
+    } catch (error) {
+        console.log(error, 'ERROR GET DAFTAR PEKERJAAN PENUGASAN TUKAR FAKTUR');
+
+        res.status(statusCode.error).json(errorMessage(error));
+    }
+};
+
+
+exports.getDaftarPekerjaanPenugasanPenagihan = async (req, res) => {
+    try {
+        const params = {
+            ...req.query,
+            dataUser: req.user || req.dataUser || null
+        };
+
+        const result = await serviceMain.getDaftarPekerjaanPenugasanPenagihan(params);
+
+        res.status(statusCode.success).json(successMessage(result));
+    } catch (error) {
+        console.log(error, 'ERROR GET DAFTAR PEKERJAAN PENUGASAN PENAGIHAN');
+
+        res.status(statusCode.error).json(errorMessage(error));
+    }
+};
+
+
+exports.getDaftarPekerjaanVerifikasiTukarFaktur = async (req, res) => {
+    try {
+        const params = {
+            ...req.query,
+            dataUser: req.user || req.dataUser || null
+        };
+
+        const result = await serviceMain.getDaftarPekerjaanVerifikasiTukarFaktur(params);
+
+        res.status(statusCode.success).json(successMessage(result));
+    } catch (error) {
+        console.log(error, 'ERROR GET DAFTAR PEKERJAAN VERIFIKASI TUKAR FAKTUR');
+
+        res.status(statusCode.error).json(errorMessage(error));
+    }
+};
+
+
+exports.getDaftarPekerjaanVerifikasiPenagihan = async (req, res) => {
+    try {
+        const params = {
+            ...req.query,
+            dataUser: req.user || req.dataUser || null
+        };
+
+        const result = await serviceMain.getDaftarPekerjaanVerifikasiPenagihan(params);
+
+        res.status(statusCode.success).json(successMessage(result));
+    } catch (error) {
+        console.log(error, 'ERROR GET DAFTAR PEKERJAAN VERIFIKASI PENAGIHAN');
+
+        res.status(statusCode.error).json(errorMessage(error));
+    }
+};
+
+// =====================================================
+// CONTROLLER TASK AKTIF - ROLE SALES/PENAGIH (ROLE_ID 04)
+// Tambahkan pada main.js / main.jsx yang sudah ada.
+// =====================================================
+
+// Helper controller untuk meneruskan query dan identitas user ke service.
+const handleTaskAktifSalesRequest = async (req, res, serviceMethod, logLabel) => {
+    try {
+        const params = {
+            ...req.query,
+            // Sesuaikan properti ini jika authorization.doAuth
+            // menyimpan user pada req.auth / req.decoded.
+            dataUser: req.user || req.dataUser || null
+        };
+
+        const result = await serviceMethod(params);
+
+        return res
+            .status(statusCode.success)
+            .json(successMessage(result));
+    } catch (error) {
+        console.log(error, `ERROR ${logLabel}`);
+
+        return res
+            .status(statusCode.error)
+            .json(errorMessage(error));
+    }
+};
+
+
+// =====================================================
+// TOTAL DAFTAR PEKERJAAN
+// Endpoint ini dipakai bersama oleh semua role.
+// Role 04 menggunakan service Sales/Penagih.
+// Role selain 04 tetap menggunakan service Inkaso yang lama.
+// =====================================================
+
+exports.getTotalDaftarPekerjaan = async (req, res) => {
+    const dataUser = req.user || req.dataUser || null;
+    const roleId = String(dataUser?.role_id || '');
+
+    const serviceMethod = roleId === '04'
+        ? serviceMain.getTotalDaftarPekerjaanSales
+        : serviceMain.getTotalDaftarPekerjaan;
+
+    return handleTaskAktifSalesRequest(
+        req,
+        res,
+        serviceMethod,
+        roleId === '04'
+            ? 'GET TOTAL DAFTAR PEKERJAAN SALES'
+            : 'GET TOTAL DAFTAR PEKERJAAN INKASO'
+    );
+};
+
+
+// =====================================================
+// PENERIMAAN PENUGASAN TUKAR FAKTUR
+// =====================================================
+
+exports.getDaftarPekerjaanPenerimaanPenugasanTukarFaktur = async (req, res) => {
+    return handleTaskAktifSalesRequest(
+        req,
+        res,
+        serviceMain.getDaftarPekerjaanPenerimaanPenugasanTukarFaktur,
+        'GET DAFTAR PEKERJAAN PENERIMAAN PENUGASAN TUKAR FAKTUR'
+    );
+};
+
+
+// =====================================================
+// PENERIMAAN PENUGASAN PENAGIHAN
+// =====================================================
+
+exports.getDaftarPekerjaanPenerimaanPenugasanPenagihan = async (req, res) => {
+    return handleTaskAktifSalesRequest(
+        req,
+        res,
+        serviceMain.getDaftarPekerjaanPenerimaanPenugasanPenagihan,
+        'GET DAFTAR PEKERJAAN PENERIMAAN PENUGASAN PENAGIHAN'
+    );
+};
+
+
+// =====================================================
+// TUKAR FAKTUR
+// =====================================================
+
+exports.getDaftarPekerjaanTukarFaktur = async (req, res) => {
+    return handleTaskAktifSalesRequest(
+        req,
+        res,
+        serviceMain.getDaftarPekerjaanTukarFaktur,
+        'GET DAFTAR PEKERJAAN TUKAR FAKTUR'
+    );
+};
+
+
+// =====================================================
+// PEMBAYARAN
+// =====================================================
+
+exports.getDaftarPekerjaanPembayaran = async (req, res) => {
+    return handleTaskAktifSalesRequest(
+        req,
+        res,
+        serviceMain.getDaftarPekerjaanPembayaran,
+        'GET DAFTAR PEKERJAAN PEMBAYARAN'
+    );
+};

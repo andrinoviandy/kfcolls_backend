@@ -19224,3 +19224,452 @@ exports.getDataDoar = async (params) => {
     }
 };
 
+exports.getTotalDaftarPekerjaan = async (params = {}) => {
+    try {
+        const bind = {};
+        let branchCondition = '';
+
+        if (
+            ['02', '03'].includes(String(params?.dataUser?.role_id || '')) &&
+            params?.dataUser?.cabang_id
+        ) {
+            branchCondition = ' AND p.cabang = :role_cabang ';
+            bind.role_cabang = params.dataUser.cabang_id;
+        }
+
+        const [tukar, penagihan, verifikasiTukar, verifikasiPenagihan] =
+            await Promise.all([
+                db.query(
+                    query.countDaftarPekerjaanPenugasanTukarFaktur.replace(
+                        /:condition/g, branchCondition
+                    ),
+                    { replacements: bind, type: db.QueryTypes.SELECT }
+                ),
+                db.query(
+                    query.countDaftarPekerjaanPenugasanPenagihan.replace(
+                        /:condition/g, branchCondition
+                    ),
+                    { replacements: bind, type: db.QueryTypes.SELECT }
+                ),
+                db.query(
+                    query.countDaftarPekerjaanVerifikasiTukarFaktur.replace(
+                        /:condition/g, branchCondition
+                    ),
+                    { replacements: bind, type: db.QueryTypes.SELECT }
+                ),
+                db.query(
+                    query.countDaftarPekerjaanVerifikasiPenagihan.replace(
+                        /:condition/g, branchCondition
+                    ),
+                    { replacements: bind, type: db.QueryTypes.SELECT }
+                )
+            ]);
+
+        return {
+            penugasan_tukar_faktur: Number(tukar?.[0]?.total || 0),
+            penugasan_penagihan: Number(penagihan?.[0]?.total || 0),
+            verifikasi_tukar_faktur: Number(verifikasiTukar?.[0]?.total || 0),
+            verifikasi_penagihan: Number(verifikasiPenagihan?.[0]?.total || 0)
+        };
+    } catch (error) {
+        console.error('ERROR SERVICE GET TOTAL DAFTAR PEKERJAAN:', error);
+        throw error;
+    }
+};
+
+
+// =====================================================
+// PENUGASAN TUKAR FAKTUR
+// =====================================================
+exports.getDaftarPekerjaanPenugasanTukarFaktur = async (params = {}) => {
+    try {
+        const page = Math.max(1, Math.trunc(Number(params.page) || 1));
+        const limit = Math.min(100, Math.max(1, Math.trunc(Number(params.limit) || 10)));
+        const offset = (page - 1) * limit;
+        const keyword = String(params.keyword || '').trim();
+        const bind = { limit, offset };
+        let condition = '';
+
+        if (['02', '03'].includes(String(params?.dataUser?.role_id || '')) && params?.dataUser?.cabang_id) {
+            condition += ' AND p.cabang = :role_cabang ';
+            bind.role_cabang = params.dataUser.cabang_id;
+        }
+        if (keyword) {
+            condition += ` AND (
+                p.no_faktur ILIKE :keyword OR p.no_billing ILIKE :keyword
+                OR p.customer ILIKE :keyword OR p.sales ILIKE :keyword
+                OR p.cabang ILIKE :keyword OR p.document_type ILIKE :keyword
+                OR p.posting_date::text ILIKE :keyword OR p.jatuh_tempo::text ILIKE :keyword
+                OR mc.name ILIKE :keyword OR mr.ur_ref ILIKE :keyword
+                OR EXISTS (
+                    SELECT 1 FROM public.d_penjualan dd
+                    JOIN public.m_principle mp ON mp.principle = dd.principle
+                    WHERE dd.billing_no = p.no_billing
+                      AND mp.nama_principle ILIKE :keyword
+                )
+            )`;
+            bind.keyword = `%${keyword}%`;
+        }
+
+        const listSql = query.getDaftarPekerjaanPenugasanTukarFaktur.replace(/:condition/g, condition);
+        const countSql = query.countDaftarPekerjaanPenugasanTukarFaktur.replace(/:condition/g, condition);
+
+        const [listData, countData] = await Promise.all([
+            db.query(listSql, { replacements: bind, type: db.QueryTypes.SELECT }),
+            db.query(countSql, { replacements: bind, type: db.QueryTypes.SELECT })
+        ]);
+
+        const totalData = Number(countData?.[0]?.total || 0);
+        return {
+            page, limit, total_data: totalData,
+            total_halaman: Math.ceil(totalData / limit),
+            list_data: listData || []
+        };
+    } catch (error) {
+        console.error('ERROR SERVICE GET DAFTAR PEKERJAAN PENUGASAN TUKAR FAKTUR:', error);
+        throw error;
+    }
+};
+
+
+// =====================================================
+// PENUGASAN PENAGIHAN
+// =====================================================
+exports.getDaftarPekerjaanPenugasanPenagihan = async (params = {}) => {
+    try {
+        const page = Math.max(1, Math.trunc(Number(params.page) || 1));
+        const limit = Math.min(100, Math.max(1, Math.trunc(Number(params.limit) || 10)));
+        const offset = (page - 1) * limit;
+        const keyword = String(params.keyword || '').trim();
+        const bind = { limit, offset };
+        let condition = '';
+
+        if (['02', '03'].includes(String(params?.dataUser?.role_id || '')) && params?.dataUser?.cabang_id) {
+            condition += ' AND p.cabang = :role_cabang ';
+            bind.role_cabang = params.dataUser.cabang_id;
+        }
+        if (keyword) {
+            condition += ` AND (
+                p.no_faktur ILIKE :keyword OR p.no_billing ILIKE :keyword
+                OR p.customer ILIKE :keyword OR p.sales ILIKE :keyword
+                OR p.cabang ILIKE :keyword OR p.document_type ILIKE :keyword
+                OR p.posting_date::text ILIKE :keyword OR p.jatuh_tempo::text ILIKE :keyword
+                OR mc.name ILIKE :keyword OR mr.ur_ref ILIKE :keyword
+                OR EXISTS (
+                    SELECT 1 FROM public.d_penjualan dd
+                    JOIN public.m_principle mp ON mp.principle = dd.principle
+                    WHERE dd.billing_no = p.no_billing
+                      AND mp.nama_principle ILIKE :keyword
+                )
+            )`;
+            bind.keyword = `%${keyword}%`;
+        }
+
+        const listSql = query.getDaftarPekerjaanPenugasanPenagihan.replace(/:condition/g, condition);
+        const countSql = query.countDaftarPekerjaanPenugasanPenagihan.replace(/:condition/g, condition);
+
+        const [listData, countData] = await Promise.all([
+            db.query(listSql, { replacements: bind, type: db.QueryTypes.SELECT }),
+            db.query(countSql, { replacements: bind, type: db.QueryTypes.SELECT })
+        ]);
+
+        const totalData = Number(countData?.[0]?.total || 0);
+        return {
+            page, limit, total_data: totalData,
+            total_halaman: Math.ceil(totalData / limit),
+            list_data: listData || []
+        };
+    } catch (error) {
+        console.error('ERROR SERVICE GET DAFTAR PEKERJAAN PENUGASAN PENAGIHAN:', error);
+        throw error;
+    }
+};
+
+
+// =====================================================
+// VERIFIKASI TUKAR FAKTUR
+// =====================================================
+exports.getDaftarPekerjaanVerifikasiTukarFaktur = async (params = {}) => {
+    try {
+        const page = Math.max(1, Math.trunc(Number(params.page) || 1));
+        const limit = Math.min(100, Math.max(1, Math.trunc(Number(params.limit) || 10)));
+        const offset = (page - 1) * limit;
+        const keyword = String(params.keyword || '').trim();
+        const bind = { limit, offset };
+        let condition = '';
+
+        if (['02', '03'].includes(String(params?.dataUser?.role_id || '')) && params?.dataUser?.cabang_id) {
+            condition += ' AND p.cabang = :role_cabang ';
+            bind.role_cabang = params.dataUser.cabang_id;
+        }
+        if (keyword) {
+            condition += ` AND (
+                p.no_faktur ILIKE :keyword OR p.no_billing ILIKE :keyword
+                OR p.customer ILIKE :keyword OR p.sales ILIKE :keyword
+                OR p.cabang ILIKE :keyword OR p.document_type ILIKE :keyword
+                OR p.posting_date::text ILIKE :keyword OR p.jatuh_tempo::text ILIKE :keyword
+                OR mc.name ILIKE :keyword OR mr.ur_ref ILIKE :keyword
+                OR EXISTS (
+                    SELECT 1 FROM public.d_penjualan dd
+                    JOIN public.m_principle mp ON mp.principle = dd.principle
+                    WHERE dd.billing_no = p.no_billing
+                      AND mp.nama_principle ILIKE :keyword
+                )
+            )`;
+            bind.keyword = `%${keyword}%`;
+        }
+
+        const listSql = query.getDaftarPekerjaanVerifikasiTukarFaktur.replace(/:condition/g, condition);
+        const countSql = query.countDaftarPekerjaanVerifikasiTukarFaktur.replace(/:condition/g, condition);
+
+        const [listData, countData] = await Promise.all([
+            db.query(listSql, { replacements: bind, type: db.QueryTypes.SELECT }),
+            db.query(countSql, { replacements: bind, type: db.QueryTypes.SELECT })
+        ]);
+
+        const totalData = Number(countData?.[0]?.total || 0);
+        return {
+            page, limit, total_data: totalData,
+            total_halaman: Math.ceil(totalData / limit),
+            list_data: listData || []
+        };
+    } catch (error) {
+        console.error('ERROR SERVICE GET DAFTAR PEKERJAAN VERIFIKASI TUKAR FAKTUR:', error);
+        throw error;
+    }
+};
+
+
+// =====================================================
+// VERIFIKASI PENAGIHAN
+// =====================================================
+exports.getDaftarPekerjaanVerifikasiPenagihan = async (params = {}) => {
+    try {
+        const page = Math.max(1, Math.trunc(Number(params.page) || 1));
+        const limit = Math.min(100, Math.max(1, Math.trunc(Number(params.limit) || 10)));
+        const offset = (page - 1) * limit;
+        const keyword = String(params.keyword || '').trim();
+        const bind = { limit, offset };
+        let condition = '';
+
+        if (['02', '03'].includes(String(params?.dataUser?.role_id || '')) && params?.dataUser?.cabang_id) {
+            condition += ' AND p.cabang = :role_cabang ';
+            bind.role_cabang = params.dataUser.cabang_id;
+        }
+        if (keyword) {
+            condition += ` AND (
+                p.no_faktur ILIKE :keyword OR p.no_billing ILIKE :keyword
+                OR p.customer ILIKE :keyword OR p.sales ILIKE :keyword
+                OR p.cabang ILIKE :keyword OR p.document_type ILIKE :keyword
+                OR p.posting_date::text ILIKE :keyword OR p.jatuh_tempo::text ILIKE :keyword
+                OR mc.name ILIKE :keyword OR mr.ur_ref ILIKE :keyword
+                OR EXISTS (
+                    SELECT 1 FROM public.d_penjualan dd
+                    JOIN public.m_principle mp ON mp.principle = dd.principle
+                    WHERE dd.billing_no = p.no_billing
+                      AND mp.nama_principle ILIKE :keyword
+                )
+            )`;
+            bind.keyword = `%${keyword}%`;
+        }
+
+        const listSql = query.getDaftarPekerjaanVerifikasiPenagihan.replace(/:condition/g, condition);
+        const countSql = query.countDaftarPekerjaanVerifikasiPenagihan.replace(/:condition/g, condition);
+
+        const [listData, countData] = await Promise.all([
+            db.query(listSql, { replacements: bind, type: db.QueryTypes.SELECT }),
+            db.query(countSql, { replacements: bind, type: db.QueryTypes.SELECT })
+        ]);
+
+        const totalData = Number(countData?.[0]?.total || 0);
+        return {
+            page, limit, total_data: totalData,
+            total_halaman: Math.ceil(totalData / limit),
+            list_data: listData || []
+        };
+    } catch (error) {
+        console.error('ERROR SERVICE GET DAFTAR PEKERJAAN VERIFIKASI PENAGIHAN:', error);
+        throw error;
+    }
+};
+
+// SERVICE TASK AKTIF - ROLE SALES/PENAGIH (ROLE_ID 04)
+// Tiap endpoint mandiri, tanpa helper function.
+
+exports.getTotalDaftarPekerjaanSales = async (params = {}) => {
+    try {
+        const nip = String(params?.dataUser?.nip || '').trim();
+        if (!nip) throw new Error('NIP Sales tidak ditemukan pada params.dataUser.nip.');
+        const [penerimaanTukar, penerimaanPenagihan, tukarFaktur, pembayaran] = await Promise.all([
+            db.query(query.countDaftarPekerjaanPenerimaanPenugasanTukarFaktur.replace(/:condition/g, ''), { replacements: { nip }, type: db.QueryTypes.SELECT }),
+            db.query(query.countDaftarPekerjaanPenerimaanPenugasanPenagihan.replace(/:condition/g, ''), { replacements: { nip }, type: db.QueryTypes.SELECT }),
+            db.query(query.countDaftarPekerjaanTukarFaktur.replace(/:condition/g, ''), { replacements: { nip }, type: db.QueryTypes.SELECT }),
+            db.query(query.countDaftarPekerjaanPembayaran.replace(/:condition/g, ''), { replacements: { nip }, type: db.QueryTypes.SELECT })
+        ]);
+        return {
+            penerimaan_penugasan_tukar_faktur: Number(penerimaanTukar?.[0]?.total || 0),
+            penerimaan_penugasan_penagihan: Number(penerimaanPenagihan?.[0]?.total || 0),
+            tukar_faktur: Number(tukarFaktur?.[0]?.total || 0),
+            pembayaran: Number(pembayaran?.[0]?.total || 0)
+        };
+    } catch (error) {
+        console.error('ERROR SERVICE GET TOTAL DAFTAR PEKERJAAN SALES:', error);
+        throw error;
+    }
+};
+
+exports.getDaftarPekerjaanPenerimaanPenugasanTukarFaktur = async (params = {}) => {
+    try {
+        const page = Math.max(1, Math.trunc(Number(params.page) || 1));
+        const limit = Math.min(100, Math.max(1, Math.trunc(Number(params.limit) || 10)));
+        const offset = (page - 1) * limit;
+        const keyword = String(params.keyword || '').trim();
+        const nip = String(params?.dataUser?.nip || '').trim();
+        if (!nip) throw new Error('NIP Sales tidak ditemukan pada params.dataUser.nip.');
+        const bind = { limit, offset, nip };
+        let condition = `AND fp.fp_tukar_id IS NOT NULL AND fp.status_tukar_faktur IS NULL`;
+        let countCondition = '';
+
+        if (keyword) {
+            const keywordCondition = ` AND (
+                p.no_faktur ILIKE :keyword OR p.no_billing ILIKE :keyword
+                OR p.customer ILIKE :keyword OR p.sales ILIKE :keyword
+                OR p.cabang ILIKE :keyword OR p.document_type ILIKE :keyword
+                OR p.posting_date::text ILIKE :keyword OR p.jatuh_tempo::text ILIKE :keyword
+                OR mc.name ILIKE :keyword OR mr.ur_ref ILIKE :keyword
+            )`;
+            condition += keywordCondition;
+            countCondition = keywordCondition;
+            bind.keyword = `%${keyword}%`;
+        }
+
+        const listSql = query.getDaftarPekerjaanPenerimaanPenugasanTukarFaktur.replace(/:condition/g, condition);
+        const countSql = query.countDaftarPekerjaanPenerimaanPenugasanTukarFaktur.replace(/:condition/g, countCondition);
+        const [listData, countData] = await Promise.all([
+            db.query(listSql, { replacements: bind, type: db.QueryTypes.SELECT }),
+            db.query(countSql, { replacements: bind, type: db.QueryTypes.SELECT })
+        ]);
+        const totalData = Number(countData?.[0]?.total || 0);
+        return { page, limit, total_data: totalData, total_halaman: Math.ceil(totalData / limit), list_data: listData || [] };
+    } catch (error) {
+        console.error('ERROR SERVICE GET DAFTAR PEKERJAAN PENERIMAAN PENUGASAN TUKAR FAKTUR:', error);
+        throw error;
+    }
+};
+
+exports.getDaftarPekerjaanPenerimaanPenugasanPenagihan = async (params = {}) => {
+    try {
+        const page = Math.max(1, Math.trunc(Number(params.page) || 1));
+        const limit = Math.min(100, Math.max(1, Math.trunc(Number(params.limit) || 10)));
+        const offset = (page - 1) * limit;
+        const keyword = String(params.keyword || '').trim();
+        const nip = String(params?.dataUser?.nip || '').trim();
+        if (!nip) throw new Error('NIP Sales tidak ditemukan pada params.dataUser.nip.');
+        const bind = { limit, offset, nip };
+        let condition = `AND fp.fp_penagihan_id IS NOT NULL AND fp.status_penagihan IS NULL`;
+        let countCondition = '';
+
+        if (keyword) {
+            const keywordCondition = ` AND (
+                p.no_faktur ILIKE :keyword OR p.no_billing ILIKE :keyword
+                OR p.customer ILIKE :keyword OR p.sales ILIKE :keyword
+                OR p.cabang ILIKE :keyword OR p.document_type ILIKE :keyword
+                OR p.posting_date::text ILIKE :keyword OR p.jatuh_tempo::text ILIKE :keyword
+                OR mc.name ILIKE :keyword OR mr.ur_ref ILIKE :keyword
+            )`;
+            condition += keywordCondition;
+            countCondition = keywordCondition;
+            bind.keyword = `%${keyword}%`;
+        }
+
+        const listSql = query.getDaftarPekerjaanPenerimaanPenugasanPenagihan.replace(/:condition/g, condition);
+        const countSql = query.countDaftarPekerjaanPenerimaanPenugasanPenagihan.replace(/:condition/g, countCondition);
+        const [listData, countData] = await Promise.all([
+            db.query(listSql, { replacements: bind, type: db.QueryTypes.SELECT }),
+            db.query(countSql, { replacements: bind, type: db.QueryTypes.SELECT })
+        ]);
+        const totalData = Number(countData?.[0]?.total || 0);
+        return { page, limit, total_data: totalData, total_halaman: Math.ceil(totalData / limit), list_data: listData || [] };
+    } catch (error) {
+        console.error('ERROR SERVICE GET DAFTAR PEKERJAAN PENERIMAAN PENUGASAN PENAGIHAN:', error);
+        throw error;
+    }
+};
+
+exports.getDaftarPekerjaanTukarFaktur = async (params = {}) => {
+    try {
+        const page = Math.max(1, Math.trunc(Number(params.page) || 1));
+        const limit = Math.min(100, Math.max(1, Math.trunc(Number(params.limit) || 10)));
+        const offset = (page - 1) * limit;
+        const keyword = String(params.keyword || '').trim();
+        const nip = String(params?.dataUser?.nip || '').trim();
+        if (!nip) throw new Error('NIP Sales tidak ditemukan pada params.dataUser.nip.');
+        const bind = { limit, offset, nip };
+        let condition = ``;
+        let countCondition = '';
+
+        if (keyword) {
+            const keywordCondition = ` AND (
+                p.no_faktur ILIKE :keyword OR p.no_billing ILIKE :keyword
+                OR p.customer ILIKE :keyword OR p.sales ILIKE :keyword
+                OR p.cabang ILIKE :keyword OR p.document_type ILIKE :keyword
+                OR p.posting_date::text ILIKE :keyword OR p.jatuh_tempo::text ILIKE :keyword
+                OR mc.name ILIKE :keyword OR mr.ur_ref ILIKE :keyword
+            )`;
+            condition += keywordCondition;
+            countCondition = keywordCondition;
+            bind.keyword = `%${keyword}%`;
+        }
+
+        const listSql = query.getDaftarPekerjaanTukarFaktur.replace(/:condition/g, condition);
+        const countSql = query.countDaftarPekerjaanTukarFaktur.replace(/:condition/g, countCondition);
+        const [listData, countData] = await Promise.all([
+            db.query(listSql, { replacements: bind, type: db.QueryTypes.SELECT }),
+            db.query(countSql, { replacements: bind, type: db.QueryTypes.SELECT })
+        ]);
+        const totalData = Number(countData?.[0]?.total || 0);
+        return { page, limit, total_data: totalData, total_halaman: Math.ceil(totalData / limit), list_data: listData || [] };
+    } catch (error) {
+        console.error('ERROR SERVICE GET DAFTAR PEKERJAAN TUKAR FAKTUR:', error);
+        throw error;
+    }
+};
+
+exports.getDaftarPekerjaanPembayaran = async (params = {}) => {
+    try {
+        const page = Math.max(1, Math.trunc(Number(params.page) || 1));
+        const limit = Math.min(100, Math.max(1, Math.trunc(Number(params.limit) || 10)));
+        const offset = (page - 1) * limit;
+        const keyword = String(params.keyword || '').trim();
+        const nip = String(params?.dataUser?.nip || '').trim();
+        if (!nip) throw new Error('NIP Sales tidak ditemukan pada params.dataUser.nip.');
+        const bind = { limit, offset, nip };
+        let condition = ``;
+        let countCondition = '';
+
+        if (keyword) {
+            const keywordCondition = ` AND (
+                p.no_faktur ILIKE :keyword OR p.no_billing ILIKE :keyword
+                OR p.customer ILIKE :keyword OR p.sales ILIKE :keyword
+                OR p.cabang ILIKE :keyword OR p.document_type ILIKE :keyword
+                OR p.posting_date::text ILIKE :keyword OR p.jatuh_tempo::text ILIKE :keyword
+                OR mc.name ILIKE :keyword OR mr.ur_ref ILIKE :keyword
+            )`;
+            condition += keywordCondition;
+            countCondition = keywordCondition;
+            bind.keyword = `%${keyword}%`;
+        }
+
+        const listSql = query.getDaftarPekerjaanPembayaran.replace(/:condition/g, condition);
+        const countSql = query.countDaftarPekerjaanPembayaran.replace(/:condition/g, countCondition);
+        const [listData, countData] = await Promise.all([
+            db.query(listSql, { replacements: bind, type: db.QueryTypes.SELECT }),
+            db.query(countSql, { replacements: bind, type: db.QueryTypes.SELECT })
+        ]);
+        const totalData = Number(countData?.[0]?.total || 0);
+        return { page, limit, total_data: totalData, total_halaman: Math.ceil(totalData / limit), list_data: listData || [] };
+    } catch (error) {
+        console.error('ERROR SERVICE GET DAFTAR PEKERJAAN PEMBAYARAN:', error);
+        throw error;
+    }
+};

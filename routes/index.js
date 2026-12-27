@@ -221,4 +221,70 @@ router.delete('/deleteUser/:user_id', authorization.doAuth, controller.main.dele
 //   controller.main.downloadPdf
 // );
 
+router.get(
+    '/getTotalDaftarPekerjaan',
+    authorization.doAuth,
+    controller.main.getTotalDaftarPekerjaan
+);
+
+router.get(
+    '/getDaftarPekerjaanPenugasanTukarFaktur',
+    authorization.doAuth,
+    controller.main.getDaftarPekerjaanPenugasanTukarFaktur
+);
+
+router.get(
+    '/getDaftarPekerjaanPenugasanPenagihan',
+    authorization.doAuth,
+    controller.main.getDaftarPekerjaanPenugasanPenagihan
+);
+
+router.get(
+    '/getDaftarPekerjaanVerifikasiTukarFaktur',
+    authorization.doAuth,
+    controller.main.getDaftarPekerjaanVerifikasiTukarFaktur
+);
+
+router.get(
+    '/getDaftarPekerjaanVerifikasiPenagihan',
+    authorization.doAuth,
+    controller.main.getDaftarPekerjaanVerifikasiPenagihan
+);
+
+// =====================================================
+// ROUTE TASK AKTIF - ROLE SALES/PENAGIH (ROLE_ID 04)
+// Route total tetap menggunakan endpoint bersama agar
+// frontend dapat memakai satu API untuk setiap role.
+// =====================================================
+
+router.get(
+    '/getTotalDaftarPekerjaan',
+    authorization.doAuth,
+    controller.main.getTotalDaftarPekerjaan
+);
+
+router.get(
+    '/getDaftarPekerjaanPenerimaanPenugasanTukarFaktur',
+    authorization.doAuth,
+    controller.main.getDaftarPekerjaanPenerimaanPenugasanTukarFaktur
+);
+
+router.get(
+    '/getDaftarPekerjaanPenerimaanPenugasanPenagihan',
+    authorization.doAuth,
+    controller.main.getDaftarPekerjaanPenerimaanPenugasanPenagihan
+);
+
+router.get(
+    '/getDaftarPekerjaanTukarFaktur',
+    authorization.doAuth,
+    controller.main.getDaftarPekerjaanTukarFaktur
+);
+
+router.get(
+    '/getDaftarPekerjaanPembayaran',
+    authorization.doAuth,
+    controller.main.getDaftarPekerjaanPembayaran
+);
+
 module.exports = router;

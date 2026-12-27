@@ -44004,5 +44004,1634 @@ SELECT
 FROM piutang_data p
 `;
 
+// PENUGASAN TUKAR FAKTUR
+query.getDaftarPekerjaanPenugasanTukarFaktur = `
+
+    SELECT
+        p.piutang_id,
+        p.no_faktur,
+        p.no_billing,
+        p.document_type,
+        p.customer,
+        mc.name AS nama_customer,
+        p.sales,
+        mus.nama AS nama_sales,
+        p.cabang,
+        mr.ur_ref AS nama_cabang,
+        p.posting_date,
+        p.jatuh_tempo,
+        p.dpp,
+        p.ppn,
+        p.pph,
+        (
+            COALESCE(p.dpp, 0) +
+            COALESCE(p.ppn, 0) -
+            COALESCE(pay.total_nominal_bayar, 0)
+        ) AS saldo_piutang,
+        p.aging,
+        p.status_piutang,
+
+        fp.fp_tukar_id AS tukar_faktur_petugas_id,
+        fp.tukar_nip AS tukar_faktur_nip,
+        mu_tukar.nama AS tukar_faktur_nama,
+        fp.tukar_assigned_at AS tukar_faktur_assigned_at,
+
+        fp.fp_penagihan_id AS penagihan_petugas_id,
+        fp.penagihan_nip AS penagihan_nip,
+        mu_penagihan.nama AS penagihan_nama,
+        fp.penagihan_assigned_at AS penagihan_assigned_at,
+
+        fp.fp_kembali_tukar_id AS faktur_kembali_tukar_id,
+        fp.kembali_tukar_status AS faktur_kembali_tukar_status,
+        fp.alasan_kembali_tukar AS alasan_pengembalian_tukar_faktur,
+        fp.kembali_tukar_created_at AS faktur_kembali_tukar_created_at,
+
+        fp.fp_kembali_penagihan_id AS faktur_kembali_penagihan_id,
+        fp.kembali_penagihan_status AS faktur_kembali_penagihan_status,
+        fp.alasan_kembali_penagihan AS alasan_pengembalian_penagihan,
+        fp.kembali_penagihan_created_at AS faktur_kembali_penagihan_created_at,
+        fp.status_tukar_faktur,
+        fp.status_penagihan,
+
+        CASE
+            WHEN fp.fp_tukar_id IS NOT NULL
+              OR fp.fp_penagihan_id IS NOT NULL
+                THEN 'SUDAH_DITUGASKAN'
+            ELSE 'BELUM_DITUGASKAN'
+        END AS status_penugasan,
+
+        p.created_by,
+        p.created_at,
+        p.updated_by,
+        p.updated_at
+
+    FROM public.d_piutang p
+
+    LEFT JOIN public.m_user mus
+      ON mus.kode_sales = p.sales
+
+    LEFT JOIN LATERAL (
+        SELECT
+            tukar.faktur_petugas_id AS fp_tukar_id,
+            tukar.nip AS tukar_nip,
+            tukar.assigned_at AS tukar_assigned_at,
+            tukar.kd_status AS status_tukar_faktur,
+
+            penagihan.faktur_petugas_id AS fp_penagihan_id,
+            penagihan.nip AS penagihan_nip,
+            penagihan.assigned_at AS penagihan_assigned_at,
+            penagihan.kd_status AS status_penagihan,
+
+            kembali_tukar.faktur_petugas_id AS fp_kembali_tukar_id,
+            kembali_tukar.kd_status AS kembali_tukar_status,
+            kembali_tukar.alasan_pengembalian AS alasan_kembali_tukar,
+            kembali_tukar.created_at AS kembali_tukar_created_at,
+
+            kembali_penagihan.faktur_petugas_id AS fp_kembali_penagihan_id,
+            kembali_penagihan.kd_status AS kembali_penagihan_status,
+            kembali_penagihan.alasan_pengembalian AS alasan_kembali_penagihan,
+            kembali_penagihan.created_at AS kembali_penagihan_created_at
+
+        FROM (SELECT 1) AS base
+
+        LEFT JOIN LATERAL (
+            SELECT fp.faktur_petugas_id, fp.nip, fp.assigned_at, fp.kd_status
+            FROM public.d_faktur_petugas fp
+            WHERE fp.piutang_id = p.piutang_id
+              AND fp.is_active = 'Y'
+              AND fp.kegiatan = 'TUKAR_FAKTUR'
+            ORDER BY
+                COALESCE(fp.updated_at, fp.created_at) DESC NULLS LAST,
+                fp.assigned_at DESC NULLS LAST,
+                fp.faktur_petugas_id DESC
+            LIMIT 1
+        ) tukar ON TRUE
+
+        LEFT JOIN LATERAL (
+            SELECT fp.faktur_petugas_id, fp.nip, fp.assigned_at, fp.kd_status
+            FROM public.d_faktur_petugas fp
+            WHERE fp.piutang_id = p.piutang_id
+              AND fp.is_active = 'Y'
+              AND fp.kegiatan = 'PENAGIHAN'
+            ORDER BY
+                COALESCE(fp.updated_at, fp.created_at) DESC NULLS LAST,
+                fp.assigned_at DESC NULLS LAST,
+                fp.faktur_petugas_id DESC
+            LIMIT 1
+        ) penagihan ON TRUE
+
+        LEFT JOIN LATERAL (
+            SELECT fp.faktur_petugas_id, fp.kd_status,
+                   fp.alasan_pengembalian, fp.created_at
+            FROM public.d_faktur_petugas fp
+            WHERE fp.piutang_id = p.piutang_id
+              AND fp.kegiatan = 'TUKAR_FAKTUR'
+            ORDER BY
+                COALESCE(fp.updated_at, fp.created_at) DESC NULLS LAST,
+                fp.faktur_petugas_id DESC
+            LIMIT 1
+        ) kembali_tukar ON kembali_tukar.kd_status = 'K'
+
+        LEFT JOIN LATERAL (
+            SELECT fp.faktur_petugas_id, fp.kd_status,
+                   fp.alasan_pengembalian, fp.created_at
+            FROM public.d_faktur_petugas fp
+            WHERE fp.piutang_id = p.piutang_id
+              AND fp.kegiatan = 'PENAGIHAN'
+            ORDER BY
+                COALESCE(fp.updated_at, fp.created_at) DESC NULLS LAST,
+                fp.faktur_petugas_id DESC
+            LIMIT 1
+        ) kembali_penagihan ON kembali_penagihan.kd_status = 'K'
+
+    ) fp ON TRUE
+
+    LEFT JOIN public.m_user mu_tukar
+      ON mu_tukar.nip = fp.tukar_nip
+
+    LEFT JOIN public.m_user mu_penagihan
+      ON mu_penagihan.nip = fp.penagihan_nip
+
+    LEFT JOIN public.m_customer mc
+      ON mc.kode_customer = p.customer
+
+    LEFT JOIN public.m_referensi mr
+      ON mr.kd_ref = p.cabang
+     AND mr.jns_ref = 'cabang_id'
+
+    LEFT JOIN LATERAL (
+        SELECT SUM(dp.nominal_bayar) AS total_nominal_bayar
+        FROM public.d_pembayaran dp
+        JOIN LATERAL (
+            SELECT ds.kd_status
+            FROM public.d_status ds
+            WHERE ds.foreign_id = dp.pembayaran_id
+              AND ds.kegiatan = 'PENAGIHAN'
+            ORDER BY ds.created_at DESC NULLS LAST
+            LIMIT 1
+        ) status_bayar ON status_bayar.kd_status = 'S'
+        WHERE dp.no_billing = p.no_billing
+    ) pay ON TRUE
+
+    WHERE p.diterima = '1'
+      AND (fp.fp_tukar_id IS NULL)
+      :condition
+
+    ORDER BY
+        p.posting_date DESC NULLS LAST,
+        p.no_faktur DESC NULLS LAST,
+        p.piutang_id DESC
+
+    LIMIT :limit
+    OFFSET :offset
+`;
+
+query.countDaftarPekerjaanPenugasanTukarFaktur = `
+    SELECT COUNT(*)::int AS total
+
+    FROM public.d_piutang p
+
+    LEFT JOIN LATERAL (
+        SELECT
+            tukar.faktur_petugas_id AS fp_tukar_id,
+            tukar.kd_status AS status_tukar_faktur,
+            penagihan.faktur_petugas_id AS fp_penagihan_id,
+            penagihan.kd_status AS status_penagihan
+        FROM (SELECT 1) AS base
+
+        LEFT JOIN LATERAL (
+            SELECT fp.faktur_petugas_id, fp.kd_status
+            FROM public.d_faktur_petugas fp
+            WHERE fp.piutang_id = p.piutang_id
+              AND fp.is_active = 'Y'
+              AND fp.kegiatan = 'TUKAR_FAKTUR'
+            ORDER BY
+                COALESCE(fp.updated_at, fp.created_at) DESC NULLS LAST,
+                fp.assigned_at DESC NULLS LAST,
+                fp.faktur_petugas_id DESC
+            LIMIT 1
+        ) tukar ON TRUE
+
+        LEFT JOIN LATERAL (
+            SELECT fp.faktur_petugas_id, fp.kd_status
+            FROM public.d_faktur_petugas fp
+            WHERE fp.piutang_id = p.piutang_id
+              AND fp.is_active = 'Y'
+              AND fp.kegiatan = 'PENAGIHAN'
+            ORDER BY
+                COALESCE(fp.updated_at, fp.created_at) DESC NULLS LAST,
+                fp.assigned_at DESC NULLS LAST,
+                fp.faktur_petugas_id DESC
+            LIMIT 1
+        ) penagihan ON TRUE
+    ) fp ON TRUE
+
+    LEFT JOIN public.m_customer mc
+      ON mc.kode_customer = p.customer
+
+    LEFT JOIN public.m_referensi mr
+      ON mr.kd_ref = p.cabang
+     AND mr.jns_ref = 'cabang_id'
+
+    WHERE p.diterima = '1'
+      AND (fp.fp_tukar_id IS NULL)
+      :condition
+`;
+
+// PENUGASAN PENAGIHAN
+query.getDaftarPekerjaanPenugasanPenagihan = `
+
+    SELECT
+        p.piutang_id,
+        p.no_faktur,
+        p.no_billing,
+        p.document_type,
+        p.customer,
+        mc.name AS nama_customer,
+        p.sales,
+        mus.nama AS nama_sales,
+        p.cabang,
+        mr.ur_ref AS nama_cabang,
+        p.posting_date,
+        p.jatuh_tempo,
+        p.dpp,
+        p.ppn,
+        p.pph,
+        (
+            COALESCE(p.dpp, 0) +
+            COALESCE(p.ppn, 0) -
+            COALESCE(pay.total_nominal_bayar, 0)
+        ) AS saldo_piutang,
+        p.aging,
+        p.status_piutang,
+
+        fp.fp_tukar_id AS tukar_faktur_petugas_id,
+        fp.tukar_nip AS tukar_faktur_nip,
+        mu_tukar.nama AS tukar_faktur_nama,
+        fp.tukar_assigned_at AS tukar_faktur_assigned_at,
+
+        fp.fp_penagihan_id AS penagihan_petugas_id,
+        fp.penagihan_nip AS penagihan_nip,
+        mu_penagihan.nama AS penagihan_nama,
+        fp.penagihan_assigned_at AS penagihan_assigned_at,
+
+        fp.fp_kembali_tukar_id AS faktur_kembali_tukar_id,
+        fp.kembali_tukar_status AS faktur_kembali_tukar_status,
+        fp.alasan_kembali_tukar AS alasan_pengembalian_tukar_faktur,
+        fp.kembali_tukar_created_at AS faktur_kembali_tukar_created_at,
+
+        fp.fp_kembali_penagihan_id AS faktur_kembali_penagihan_id,
+        fp.kembali_penagihan_status AS faktur_kembali_penagihan_status,
+        fp.alasan_kembali_penagihan AS alasan_pengembalian_penagihan,
+        fp.kembali_penagihan_created_at AS faktur_kembali_penagihan_created_at,
+        fp.status_tukar_faktur,
+        fp.status_penagihan,
+
+        CASE
+            WHEN fp.fp_tukar_id IS NOT NULL
+              OR fp.fp_penagihan_id IS NOT NULL
+                THEN 'SUDAH_DITUGASKAN'
+            ELSE 'BELUM_DITUGASKAN'
+        END AS status_penugasan,
+
+        p.created_by,
+        p.created_at,
+        p.updated_by,
+        p.updated_at
+
+    FROM public.d_piutang p
+
+    LEFT JOIN public.m_user mus
+      ON mus.kode_sales = p.sales
+
+    LEFT JOIN LATERAL (
+        SELECT
+            tukar.faktur_petugas_id AS fp_tukar_id,
+            tukar.nip AS tukar_nip,
+            tukar.assigned_at AS tukar_assigned_at,
+            tukar.kd_status AS status_tukar_faktur,
+
+            penagihan.faktur_petugas_id AS fp_penagihan_id,
+            penagihan.nip AS penagihan_nip,
+            penagihan.assigned_at AS penagihan_assigned_at,
+            penagihan.kd_status AS status_penagihan,
+
+            kembali_tukar.faktur_petugas_id AS fp_kembali_tukar_id,
+            kembali_tukar.kd_status AS kembali_tukar_status,
+            kembali_tukar.alasan_pengembalian AS alasan_kembali_tukar,
+            kembali_tukar.created_at AS kembali_tukar_created_at,
+
+            kembali_penagihan.faktur_petugas_id AS fp_kembali_penagihan_id,
+            kembali_penagihan.kd_status AS kembali_penagihan_status,
+            kembali_penagihan.alasan_pengembalian AS alasan_kembali_penagihan,
+            kembali_penagihan.created_at AS kembali_penagihan_created_at
+
+        FROM (SELECT 1) AS base
+
+        LEFT JOIN LATERAL (
+            SELECT fp.faktur_petugas_id, fp.nip, fp.assigned_at, fp.kd_status
+            FROM public.d_faktur_petugas fp
+            WHERE fp.piutang_id = p.piutang_id
+              AND fp.is_active = 'Y'
+              AND fp.kegiatan = 'TUKAR_FAKTUR'
+            ORDER BY
+                COALESCE(fp.updated_at, fp.created_at) DESC NULLS LAST,
+                fp.assigned_at DESC NULLS LAST,
+                fp.faktur_petugas_id DESC
+            LIMIT 1
+        ) tukar ON TRUE
+
+        LEFT JOIN LATERAL (
+            SELECT fp.faktur_petugas_id, fp.nip, fp.assigned_at, fp.kd_status
+            FROM public.d_faktur_petugas fp
+            WHERE fp.piutang_id = p.piutang_id
+              AND fp.is_active = 'Y'
+              AND fp.kegiatan = 'PENAGIHAN'
+            ORDER BY
+                COALESCE(fp.updated_at, fp.created_at) DESC NULLS LAST,
+                fp.assigned_at DESC NULLS LAST,
+                fp.faktur_petugas_id DESC
+            LIMIT 1
+        ) penagihan ON TRUE
+
+        LEFT JOIN LATERAL (
+            SELECT fp.faktur_petugas_id, fp.kd_status,
+                   fp.alasan_pengembalian, fp.created_at
+            FROM public.d_faktur_petugas fp
+            WHERE fp.piutang_id = p.piutang_id
+              AND fp.kegiatan = 'TUKAR_FAKTUR'
+            ORDER BY
+                COALESCE(fp.updated_at, fp.created_at) DESC NULLS LAST,
+                fp.faktur_petugas_id DESC
+            LIMIT 1
+        ) kembali_tukar ON kembali_tukar.kd_status = 'K'
+
+        LEFT JOIN LATERAL (
+            SELECT fp.faktur_petugas_id, fp.kd_status,
+                   fp.alasan_pengembalian, fp.created_at
+            FROM public.d_faktur_petugas fp
+            WHERE fp.piutang_id = p.piutang_id
+              AND fp.kegiatan = 'PENAGIHAN'
+            ORDER BY
+                COALESCE(fp.updated_at, fp.created_at) DESC NULLS LAST,
+                fp.faktur_petugas_id DESC
+            LIMIT 1
+        ) kembali_penagihan ON kembali_penagihan.kd_status = 'K'
+
+    ) fp ON TRUE
+
+    LEFT JOIN public.m_user mu_tukar
+      ON mu_tukar.nip = fp.tukar_nip
+
+    LEFT JOIN public.m_user mu_penagihan
+      ON mu_penagihan.nip = fp.penagihan_nip
+
+    LEFT JOIN public.m_customer mc
+      ON mc.kode_customer = p.customer
+
+    LEFT JOIN public.m_referensi mr
+      ON mr.kd_ref = p.cabang
+     AND mr.jns_ref = 'cabang_id'
+
+    LEFT JOIN LATERAL (
+        SELECT SUM(dp.nominal_bayar) AS total_nominal_bayar
+        FROM public.d_pembayaran dp
+        JOIN LATERAL (
+            SELECT ds.kd_status
+            FROM public.d_status ds
+            WHERE ds.foreign_id = dp.pembayaran_id
+              AND ds.kegiatan = 'PENAGIHAN'
+            ORDER BY ds.created_at DESC NULLS LAST
+            LIMIT 1
+        ) status_bayar ON status_bayar.kd_status = 'S'
+        WHERE dp.no_billing = p.no_billing
+    ) pay ON TRUE
+
+    WHERE p.diterima = '1'
+      AND (fp.fp_penagihan_id IS NULL)
+      :condition
+
+    ORDER BY
+        p.posting_date DESC NULLS LAST,
+        p.no_faktur DESC NULLS LAST,
+        p.piutang_id DESC
+
+    LIMIT :limit
+    OFFSET :offset
+`;
+
+query.countDaftarPekerjaanPenugasanPenagihan = `
+    SELECT COUNT(*)::int AS total
+
+    FROM public.d_piutang p
+
+    LEFT JOIN LATERAL (
+        SELECT
+            tukar.faktur_petugas_id AS fp_tukar_id,
+            tukar.kd_status AS status_tukar_faktur,
+            penagihan.faktur_petugas_id AS fp_penagihan_id,
+            penagihan.kd_status AS status_penagihan
+        FROM (SELECT 1) AS base
+
+        LEFT JOIN LATERAL (
+            SELECT fp.faktur_petugas_id, fp.kd_status
+            FROM public.d_faktur_petugas fp
+            WHERE fp.piutang_id = p.piutang_id
+              AND fp.is_active = 'Y'
+              AND fp.kegiatan = 'TUKAR_FAKTUR'
+            ORDER BY
+                COALESCE(fp.updated_at, fp.created_at) DESC NULLS LAST,
+                fp.assigned_at DESC NULLS LAST,
+                fp.faktur_petugas_id DESC
+            LIMIT 1
+        ) tukar ON TRUE
+
+        LEFT JOIN LATERAL (
+            SELECT fp.faktur_petugas_id, fp.kd_status
+            FROM public.d_faktur_petugas fp
+            WHERE fp.piutang_id = p.piutang_id
+              AND fp.is_active = 'Y'
+              AND fp.kegiatan = 'PENAGIHAN'
+            ORDER BY
+                COALESCE(fp.updated_at, fp.created_at) DESC NULLS LAST,
+                fp.assigned_at DESC NULLS LAST,
+                fp.faktur_petugas_id DESC
+            LIMIT 1
+        ) penagihan ON TRUE
+    ) fp ON TRUE
+
+    LEFT JOIN public.m_customer mc
+      ON mc.kode_customer = p.customer
+
+    LEFT JOIN public.m_referensi mr
+      ON mr.kd_ref = p.cabang
+     AND mr.jns_ref = 'cabang_id'
+
+    WHERE p.diterima = '1'
+      AND (fp.fp_penagihan_id IS NULL)
+      :condition
+`;
+
+// VERIFIKASI TUKAR FAKTUR
+query.getDaftarPekerjaanVerifikasiTukarFaktur = `
+
+    SELECT
+        p.piutang_id,
+        p.no_faktur,
+        p.no_billing,
+        p.document_type,
+        p.customer,
+        mc.name AS nama_customer,
+        p.sales,
+        mus.nama AS nama_sales,
+        p.cabang,
+        mr.ur_ref AS nama_cabang,
+        p.posting_date,
+        p.jatuh_tempo,
+        p.dpp,
+        p.ppn,
+        p.pph,
+        (
+            COALESCE(p.dpp, 0) +
+            COALESCE(p.ppn, 0) -
+            COALESCE(pay.total_nominal_bayar, 0)
+        ) AS saldo_piutang,
+        p.aging,
+        p.status_piutang,
+
+        fp.fp_tukar_id AS tukar_faktur_petugas_id,
+        fp.tukar_nip AS tukar_faktur_nip,
+        mu_tukar.nama AS tukar_faktur_nama,
+        fp.tukar_assigned_at AS tukar_faktur_assigned_at,
+
+        fp.fp_penagihan_id AS penagihan_petugas_id,
+        fp.penagihan_nip AS penagihan_nip,
+        mu_penagihan.nama AS penagihan_nama,
+        fp.penagihan_assigned_at AS penagihan_assigned_at,
+
+        fp.fp_kembali_tukar_id AS faktur_kembali_tukar_id,
+        fp.kembali_tukar_status AS faktur_kembali_tukar_status,
+        fp.alasan_kembali_tukar AS alasan_pengembalian_tukar_faktur,
+        fp.kembali_tukar_created_at AS faktur_kembali_tukar_created_at,
+
+        fp.fp_kembali_penagihan_id AS faktur_kembali_penagihan_id,
+        fp.kembali_penagihan_status AS faktur_kembali_penagihan_status,
+        fp.alasan_kembali_penagihan AS alasan_pengembalian_penagihan,
+        fp.kembali_penagihan_created_at AS faktur_kembali_penagihan_created_at,
+        fp.status_tukar_faktur,
+        fp.status_penagihan,
+
+        CASE
+            WHEN fp.fp_tukar_id IS NOT NULL
+              OR fp.fp_penagihan_id IS NOT NULL
+                THEN 'SUDAH_DITUGASKAN'
+            ELSE 'BELUM_DITUGASKAN'
+        END AS status_penugasan,
+
+        p.created_by,
+        p.created_at,
+        p.updated_by,
+        p.updated_at
+
+    FROM public.d_piutang p
+
+    LEFT JOIN public.m_user mus
+      ON mus.kode_sales = p.sales
+
+    LEFT JOIN LATERAL (
+        SELECT
+            tukar.faktur_petugas_id AS fp_tukar_id,
+            tukar.nip AS tukar_nip,
+            tukar.assigned_at AS tukar_assigned_at,
+            tukar.kd_status AS status_tukar_faktur,
+
+            penagihan.faktur_petugas_id AS fp_penagihan_id,
+            penagihan.nip AS penagihan_nip,
+            penagihan.assigned_at AS penagihan_assigned_at,
+            penagihan.kd_status AS status_penagihan,
+
+            kembali_tukar.faktur_petugas_id AS fp_kembali_tukar_id,
+            kembali_tukar.kd_status AS kembali_tukar_status,
+            kembali_tukar.alasan_pengembalian AS alasan_kembali_tukar,
+            kembali_tukar.created_at AS kembali_tukar_created_at,
+
+            kembali_penagihan.faktur_petugas_id AS fp_kembali_penagihan_id,
+            kembali_penagihan.kd_status AS kembali_penagihan_status,
+            kembali_penagihan.alasan_pengembalian AS alasan_kembali_penagihan,
+            kembali_penagihan.created_at AS kembali_penagihan_created_at
+
+        FROM (SELECT 1) AS base
+
+        LEFT JOIN LATERAL (
+            SELECT fp.faktur_petugas_id, fp.nip, fp.assigned_at, fp.kd_status
+            FROM public.d_faktur_petugas fp
+            WHERE fp.piutang_id = p.piutang_id
+              AND fp.is_active = 'Y'
+              AND fp.kegiatan = 'TUKAR_FAKTUR'
+            ORDER BY
+                COALESCE(fp.updated_at, fp.created_at) DESC NULLS LAST,
+                fp.assigned_at DESC NULLS LAST,
+                fp.faktur_petugas_id DESC
+            LIMIT 1
+        ) tukar ON TRUE
+
+        LEFT JOIN LATERAL (
+            SELECT fp.faktur_petugas_id, fp.nip, fp.assigned_at, fp.kd_status
+            FROM public.d_faktur_petugas fp
+            WHERE fp.piutang_id = p.piutang_id
+              AND fp.is_active = 'Y'
+              AND fp.kegiatan = 'PENAGIHAN'
+            ORDER BY
+                COALESCE(fp.updated_at, fp.created_at) DESC NULLS LAST,
+                fp.assigned_at DESC NULLS LAST,
+                fp.faktur_petugas_id DESC
+            LIMIT 1
+        ) penagihan ON TRUE
+
+        LEFT JOIN LATERAL (
+            SELECT fp.faktur_petugas_id, fp.kd_status,
+                   fp.alasan_pengembalian, fp.created_at
+            FROM public.d_faktur_petugas fp
+            WHERE fp.piutang_id = p.piutang_id
+              AND fp.kegiatan = 'TUKAR_FAKTUR'
+            ORDER BY
+                COALESCE(fp.updated_at, fp.created_at) DESC NULLS LAST,
+                fp.faktur_petugas_id DESC
+            LIMIT 1
+        ) kembali_tukar ON kembali_tukar.kd_status = 'K'
+
+        LEFT JOIN LATERAL (
+            SELECT fp.faktur_petugas_id, fp.kd_status,
+                   fp.alasan_pengembalian, fp.created_at
+            FROM public.d_faktur_petugas fp
+            WHERE fp.piutang_id = p.piutang_id
+              AND fp.kegiatan = 'PENAGIHAN'
+            ORDER BY
+                COALESCE(fp.updated_at, fp.created_at) DESC NULLS LAST,
+                fp.faktur_petugas_id DESC
+            LIMIT 1
+        ) kembali_penagihan ON kembali_penagihan.kd_status = 'K'
+
+    ) fp ON TRUE
+
+    LEFT JOIN public.m_user mu_tukar
+      ON mu_tukar.nip = fp.tukar_nip
+
+    LEFT JOIN public.m_user mu_penagihan
+      ON mu_penagihan.nip = fp.penagihan_nip
+
+    LEFT JOIN public.m_customer mc
+      ON mc.kode_customer = p.customer
+
+    LEFT JOIN public.m_referensi mr
+      ON mr.kd_ref = p.cabang
+     AND mr.jns_ref = 'cabang_id'
+
+    LEFT JOIN LATERAL (
+        SELECT SUM(dp.nominal_bayar) AS total_nominal_bayar
+        FROM public.d_pembayaran dp
+        JOIN LATERAL (
+            SELECT ds.kd_status
+            FROM public.d_status ds
+            WHERE ds.foreign_id = dp.pembayaran_id
+              AND ds.kegiatan = 'PENAGIHAN'
+            ORDER BY ds.created_at DESC NULLS LAST
+            LIMIT 1
+        ) status_bayar ON status_bayar.kd_status = 'S'
+        WHERE dp.no_billing = p.no_billing
+    ) pay ON TRUE
+
+    WHERE p.diterima = '1'
+      AND (fp.fp_tukar_id IS NOT NULL
+      AND NOT EXISTS (
+          SELECT 1 FROM public.d_status ds
+          WHERE ds.foreign_id = fp.fp_tukar_id
+            AND ds.kegiatan = 'TUKAR_FAKTUR'
+            AND ds.kd_status = 'S'
+      ))
+      :condition
+
+    ORDER BY
+        p.posting_date DESC NULLS LAST,
+        p.no_faktur DESC NULLS LAST,
+        p.piutang_id DESC
+
+    LIMIT :limit
+    OFFSET :offset
+`;
+
+query.countDaftarPekerjaanVerifikasiTukarFaktur = `
+    SELECT COUNT(*)::int AS total
+
+    FROM public.d_piutang p
+
+    LEFT JOIN LATERAL (
+        SELECT
+            tukar.faktur_petugas_id AS fp_tukar_id,
+            tukar.kd_status AS status_tukar_faktur,
+            penagihan.faktur_petugas_id AS fp_penagihan_id,
+            penagihan.kd_status AS status_penagihan
+        FROM (SELECT 1) AS base
+
+        LEFT JOIN LATERAL (
+            SELECT fp.faktur_petugas_id, fp.kd_status
+            FROM public.d_faktur_petugas fp
+            WHERE fp.piutang_id = p.piutang_id
+              AND fp.is_active = 'Y'
+              AND fp.kegiatan = 'TUKAR_FAKTUR'
+            ORDER BY
+                COALESCE(fp.updated_at, fp.created_at) DESC NULLS LAST,
+                fp.assigned_at DESC NULLS LAST,
+                fp.faktur_petugas_id DESC
+            LIMIT 1
+        ) tukar ON TRUE
+
+        LEFT JOIN LATERAL (
+            SELECT fp.faktur_petugas_id, fp.kd_status
+            FROM public.d_faktur_petugas fp
+            WHERE fp.piutang_id = p.piutang_id
+              AND fp.is_active = 'Y'
+              AND fp.kegiatan = 'PENAGIHAN'
+            ORDER BY
+                COALESCE(fp.updated_at, fp.created_at) DESC NULLS LAST,
+                fp.assigned_at DESC NULLS LAST,
+                fp.faktur_petugas_id DESC
+            LIMIT 1
+        ) penagihan ON TRUE
+    ) fp ON TRUE
+
+    LEFT JOIN public.m_customer mc
+      ON mc.kode_customer = p.customer
+
+    LEFT JOIN public.m_referensi mr
+      ON mr.kd_ref = p.cabang
+     AND mr.jns_ref = 'cabang_id'
+
+    WHERE p.diterima = '1'
+      AND (fp.fp_tukar_id IS NOT NULL
+      AND NOT EXISTS (
+          SELECT 1 FROM public.d_status ds
+          WHERE ds.foreign_id = fp.fp_tukar_id
+            AND ds.kegiatan = 'TUKAR_FAKTUR'
+            AND ds.kd_status = 'S'
+      ))
+      :condition
+`;
+
+// VERIFIKASI PENAGIHAN
+query.getDaftarPekerjaanVerifikasiPenagihan = `
+
+    SELECT
+        p.piutang_id,
+        p.no_faktur,
+        p.no_billing,
+        p.document_type,
+        p.customer,
+        mc.name AS nama_customer,
+        p.sales,
+        mus.nama AS nama_sales,
+        p.cabang,
+        mr.ur_ref AS nama_cabang,
+        p.posting_date,
+        p.jatuh_tempo,
+        p.dpp,
+        p.ppn,
+        p.pph,
+        (
+            COALESCE(p.dpp, 0) +
+            COALESCE(p.ppn, 0) -
+            COALESCE(pay.total_nominal_bayar, 0)
+        ) AS saldo_piutang,
+        p.aging,
+        p.status_piutang,
+
+        fp.fp_tukar_id AS tukar_faktur_petugas_id,
+        fp.tukar_nip AS tukar_faktur_nip,
+        mu_tukar.nama AS tukar_faktur_nama,
+        fp.tukar_assigned_at AS tukar_faktur_assigned_at,
+
+        fp.fp_penagihan_id AS penagihan_petugas_id,
+        fp.penagihan_nip AS penagihan_nip,
+        mu_penagihan.nama AS penagihan_nama,
+        fp.penagihan_assigned_at AS penagihan_assigned_at,
+
+        fp.fp_kembali_tukar_id AS faktur_kembali_tukar_id,
+        fp.kembali_tukar_status AS faktur_kembali_tukar_status,
+        fp.alasan_kembali_tukar AS alasan_pengembalian_tukar_faktur,
+        fp.kembali_tukar_created_at AS faktur_kembali_tukar_created_at,
+
+        fp.fp_kembali_penagihan_id AS faktur_kembali_penagihan_id,
+        fp.kembali_penagihan_status AS faktur_kembali_penagihan_status,
+        fp.alasan_kembali_penagihan AS alasan_pengembalian_penagihan,
+        fp.kembali_penagihan_created_at AS faktur_kembali_penagihan_created_at,
+        fp.status_tukar_faktur,
+        fp.status_penagihan,
+
+        CASE
+            WHEN fp.fp_tukar_id IS NOT NULL
+              OR fp.fp_penagihan_id IS NOT NULL
+                THEN 'SUDAH_DITUGASKAN'
+            ELSE 'BELUM_DITUGASKAN'
+        END AS status_penugasan,
+
+        p.created_by,
+        p.created_at,
+        p.updated_by,
+        p.updated_at
+
+    FROM public.d_piutang p
+
+    LEFT JOIN public.m_user mus
+      ON mus.kode_sales = p.sales
+
+    LEFT JOIN LATERAL (
+        SELECT
+            tukar.faktur_petugas_id AS fp_tukar_id,
+            tukar.nip AS tukar_nip,
+            tukar.assigned_at AS tukar_assigned_at,
+            tukar.kd_status AS status_tukar_faktur,
+
+            penagihan.faktur_petugas_id AS fp_penagihan_id,
+            penagihan.nip AS penagihan_nip,
+            penagihan.assigned_at AS penagihan_assigned_at,
+            penagihan.kd_status AS status_penagihan,
+
+            kembali_tukar.faktur_petugas_id AS fp_kembali_tukar_id,
+            kembali_tukar.kd_status AS kembali_tukar_status,
+            kembali_tukar.alasan_pengembalian AS alasan_kembali_tukar,
+            kembali_tukar.created_at AS kembali_tukar_created_at,
+
+            kembali_penagihan.faktur_petugas_id AS fp_kembali_penagihan_id,
+            kembali_penagihan.kd_status AS kembali_penagihan_status,
+            kembali_penagihan.alasan_pengembalian AS alasan_kembali_penagihan,
+            kembali_penagihan.created_at AS kembali_penagihan_created_at
+
+        FROM (SELECT 1) AS base
+
+        LEFT JOIN LATERAL (
+            SELECT fp.faktur_petugas_id, fp.nip, fp.assigned_at, fp.kd_status
+            FROM public.d_faktur_petugas fp
+            WHERE fp.piutang_id = p.piutang_id
+              AND fp.is_active = 'Y'
+              AND fp.kegiatan = 'TUKAR_FAKTUR'
+            ORDER BY
+                COALESCE(fp.updated_at, fp.created_at) DESC NULLS LAST,
+                fp.assigned_at DESC NULLS LAST,
+                fp.faktur_petugas_id DESC
+            LIMIT 1
+        ) tukar ON TRUE
+
+        LEFT JOIN LATERAL (
+            SELECT fp.faktur_petugas_id, fp.nip, fp.assigned_at, fp.kd_status
+            FROM public.d_faktur_petugas fp
+            WHERE fp.piutang_id = p.piutang_id
+              AND fp.is_active = 'Y'
+              AND fp.kegiatan = 'PENAGIHAN'
+            ORDER BY
+                COALESCE(fp.updated_at, fp.created_at) DESC NULLS LAST,
+                fp.assigned_at DESC NULLS LAST,
+                fp.faktur_petugas_id DESC
+            LIMIT 1
+        ) penagihan ON TRUE
+
+        LEFT JOIN LATERAL (
+            SELECT fp.faktur_petugas_id, fp.kd_status,
+                   fp.alasan_pengembalian, fp.created_at
+            FROM public.d_faktur_petugas fp
+            WHERE fp.piutang_id = p.piutang_id
+              AND fp.kegiatan = 'TUKAR_FAKTUR'
+            ORDER BY
+                COALESCE(fp.updated_at, fp.created_at) DESC NULLS LAST,
+                fp.faktur_petugas_id DESC
+            LIMIT 1
+        ) kembali_tukar ON kembali_tukar.kd_status = 'K'
+
+        LEFT JOIN LATERAL (
+            SELECT fp.faktur_petugas_id, fp.kd_status,
+                   fp.alasan_pengembalian, fp.created_at
+            FROM public.d_faktur_petugas fp
+            WHERE fp.piutang_id = p.piutang_id
+              AND fp.kegiatan = 'PENAGIHAN'
+            ORDER BY
+                COALESCE(fp.updated_at, fp.created_at) DESC NULLS LAST,
+                fp.faktur_petugas_id DESC
+            LIMIT 1
+        ) kembali_penagihan ON kembali_penagihan.kd_status = 'K'
+
+    ) fp ON TRUE
+
+    LEFT JOIN public.m_user mu_tukar
+      ON mu_tukar.nip = fp.tukar_nip
+
+    LEFT JOIN public.m_user mu_penagihan
+      ON mu_penagihan.nip = fp.penagihan_nip
+
+    LEFT JOIN public.m_customer mc
+      ON mc.kode_customer = p.customer
+
+    LEFT JOIN public.m_referensi mr
+      ON mr.kd_ref = p.cabang
+     AND mr.jns_ref = 'cabang_id'
+
+    LEFT JOIN LATERAL (
+        SELECT SUM(dp.nominal_bayar) AS total_nominal_bayar
+        FROM public.d_pembayaran dp
+        JOIN LATERAL (
+            SELECT ds.kd_status
+            FROM public.d_status ds
+            WHERE ds.foreign_id = dp.pembayaran_id
+              AND ds.kegiatan = 'PENAGIHAN'
+            ORDER BY ds.created_at DESC NULLS LAST
+            LIMIT 1
+        ) status_bayar ON status_bayar.kd_status = 'S'
+        WHERE dp.no_billing = p.no_billing
+    ) pay ON TRUE
+
+    WHERE p.diterima = '1'
+      AND (fp.fp_penagihan_id IS NOT NULL
+      AND NOT EXISTS (
+          SELECT 1 FROM public.d_status ds
+          WHERE ds.foreign_id = fp.fp_penagihan_id
+            AND ds.kegiatan = 'PENAGIHAN'
+            AND ds.kd_status = 'S'
+      ))
+      :condition
+
+    ORDER BY
+        p.posting_date DESC NULLS LAST,
+        p.no_faktur DESC NULLS LAST,
+        p.piutang_id DESC
+
+    LIMIT :limit
+    OFFSET :offset
+`;
+
+query.countDaftarPekerjaanVerifikasiPenagihan = `
+    SELECT COUNT(*)::int AS total
+
+    FROM public.d_piutang p
+
+    LEFT JOIN LATERAL (
+        SELECT
+            tukar.faktur_petugas_id AS fp_tukar_id,
+            tukar.kd_status AS status_tukar_faktur,
+            penagihan.faktur_petugas_id AS fp_penagihan_id,
+            penagihan.kd_status AS status_penagihan
+        FROM (SELECT 1) AS base
+
+        LEFT JOIN LATERAL (
+            SELECT fp.faktur_petugas_id, fp.kd_status
+            FROM public.d_faktur_petugas fp
+            WHERE fp.piutang_id = p.piutang_id
+              AND fp.is_active = 'Y'
+              AND fp.kegiatan = 'TUKAR_FAKTUR'
+            ORDER BY
+                COALESCE(fp.updated_at, fp.created_at) DESC NULLS LAST,
+                fp.assigned_at DESC NULLS LAST,
+                fp.faktur_petugas_id DESC
+            LIMIT 1
+        ) tukar ON TRUE
+
+        LEFT JOIN LATERAL (
+            SELECT fp.faktur_petugas_id, fp.kd_status
+            FROM public.d_faktur_petugas fp
+            WHERE fp.piutang_id = p.piutang_id
+              AND fp.is_active = 'Y'
+              AND fp.kegiatan = 'PENAGIHAN'
+            ORDER BY
+                COALESCE(fp.updated_at, fp.created_at) DESC NULLS LAST,
+                fp.assigned_at DESC NULLS LAST,
+                fp.faktur_petugas_id DESC
+            LIMIT 1
+        ) penagihan ON TRUE
+    ) fp ON TRUE
+
+    LEFT JOIN public.m_customer mc
+      ON mc.kode_customer = p.customer
+
+    LEFT JOIN public.m_referensi mr
+      ON mr.kd_ref = p.cabang
+     AND mr.jns_ref = 'cabang_id'
+
+    WHERE p.diterima = '1'
+      AND (fp.fp_penagihan_id IS NOT NULL
+      AND NOT EXISTS (
+          SELECT 1 FROM public.d_status ds
+          WHERE ds.foreign_id = fp.fp_penagihan_id
+            AND ds.kegiatan = 'PENAGIHAN'
+            AND ds.kd_status = 'S'
+      ))
+      :condition
+`;
+
+// RAW QUERY TASK AKTIF - ROLE SALES/PENAGIH (ROLE_ID 04)
+
+// Letakkan setelah query.getDataFakturPetugas.
+
+// PENERIMAAN PENUGASAN TUKAR FAKTUR
+
+query.getDaftarPekerjaanPenerimaanPenugasanTukarFaktur = `
+    SELECT
+        p.piutang_id, p.no_faktur, p.no_billing, p.document_type,
+        p.customer, mc.name AS nama_customer,
+        p.sales, mus.nama AS nama_sales,
+        p.cabang, mr.ur_ref AS nama_cabang,
+        p.posting_date, p.jatuh_tempo, p.dpp, p.ppn, p.pph,
+        (COALESCE(p.dpp, 0) + COALESCE(p.ppn, 0) - COALESCE(pay.total_nominal_bayar, 0)) AS saldo_piutang,
+        p.aging, p.status_piutang,
+        fp.fp_tukar_id AS tukar_faktur_petugas_id,
+        fp.tukar_nip AS tukar_faktur_nip,
+        mu_tukar.nama AS tukar_faktur_nama,
+        fp.tukar_assigned_at AS tukar_faktur_assigned_at,
+        fp.fp_penagihan_id AS penagihan_petugas_id,
+        fp.penagihan_nip AS penagihan_nip,
+        mu_penagihan.nama AS penagihan_nama,
+        fp.penagihan_assigned_at AS penagihan_assigned_at,
+        fp.status_tukar_faktur, fp.status_penagihan,
+        CASE WHEN fp.fp_tukar_id IS NOT NULL OR fp.fp_penagihan_id IS NOT NULL
+             THEN 'SUDAH_DITUGASKAN' ELSE 'BELUM_DITUGASKAN' END AS status_penugasan,
+        p.created_by, p.created_at, p.updated_by, p.updated_at
+    FROM public.d_piutang p
+    LEFT JOIN public.m_user mus ON mus.kode_sales = p.sales
+    LEFT JOIN LATERAL (
+        SELECT tukar.faktur_petugas_id AS fp_tukar_id,
+               tukar.nip AS tukar_nip,
+               tukar.assigned_at AS tukar_assigned_at,
+               tukar.kd_status AS status_tukar_faktur,
+               penagihan.faktur_petugas_id AS fp_penagihan_id,
+               penagihan.nip AS penagihan_nip,
+               penagihan.assigned_at AS penagihan_assigned_at,
+               penagihan.kd_status AS status_penagihan
+        FROM (SELECT 1) base
+        LEFT JOIN LATERAL (
+            SELECT f.faktur_petugas_id, f.nip, f.assigned_at, f.kd_status
+            FROM public.d_faktur_petugas f
+            WHERE f.piutang_id = p.piutang_id
+              AND f.is_active = 'Y' AND f.kegiatan = 'TUKAR_FAKTUR'
+              AND f.nip = :nip
+            ORDER BY COALESCE(f.updated_at, f.created_at) DESC NULLS LAST,
+                     f.assigned_at DESC NULLS LAST, f.faktur_petugas_id DESC
+            LIMIT 1
+        ) tukar ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT f.faktur_petugas_id, f.nip, f.assigned_at, f.kd_status
+            FROM public.d_faktur_petugas f
+            WHERE f.piutang_id = p.piutang_id
+              AND f.is_active = 'Y' AND f.kegiatan = 'PENAGIHAN'
+            ORDER BY COALESCE(f.updated_at, f.created_at) DESC NULLS LAST,
+                     f.assigned_at DESC NULLS LAST, f.faktur_petugas_id DESC
+            LIMIT 1
+        ) penagihan ON TRUE
+    ) fp ON TRUE
+    LEFT JOIN public.m_user mu_tukar ON mu_tukar.nip = fp.tukar_nip
+    LEFT JOIN public.m_user mu_penagihan ON mu_penagihan.nip = fp.penagihan_nip
+    LEFT JOIN public.m_customer mc ON mc.kode_customer = p.customer
+    LEFT JOIN public.m_referensi mr ON mr.kd_ref = p.cabang AND mr.jns_ref = 'cabang_id'
+    LEFT JOIN LATERAL (
+        SELECT SUM(dp.nominal_bayar) AS total_nominal_bayar
+        FROM public.d_pembayaran dp
+        JOIN LATERAL (
+            SELECT ds.kd_status
+            FROM public.d_status ds
+            WHERE ds.foreign_id = dp.pembayaran_id AND ds.kegiatan = 'PENAGIHAN'
+            ORDER BY ds.created_at DESC NULLS LAST
+            LIMIT 1
+        ) status_bayar ON status_bayar.kd_status = 'S'
+        WHERE dp.no_billing = p.no_billing
+    ) pay ON TRUE
+    WHERE p.diterima = '1'
+      AND fp.fp_tukar_id IS NOT NULL AND fp.status_tukar_faktur IS NULL\n      :condition
+    ORDER BY p.posting_date DESC NULLS LAST, p.no_faktur DESC NULLS LAST, p.piutang_id DESC
+    LIMIT :limit OFFSET :offset
+
+`;
+
+query.countDaftarPekerjaanPenerimaanPenugasanTukarFaktur = `
+    SELECT COUNT(*)::int AS total
+    FROM public.d_piutang p
+    LEFT JOIN LATERAL (
+        SELECT tukar.faktur_petugas_id AS fp_tukar_id,
+               tukar.kd_status AS status_tukar_faktur,
+               penagihan.faktur_petugas_id AS fp_penagihan_id,
+               penagihan.kd_status AS status_penagihan
+        FROM (SELECT 1) base
+        LEFT JOIN LATERAL (
+            SELECT f.faktur_petugas_id, f.kd_status
+            FROM public.d_faktur_petugas f
+            WHERE f.piutang_id = p.piutang_id
+              AND f.is_active = 'Y' AND f.kegiatan = 'TUKAR_FAKTUR'
+              AND f.nip = :nip
+            ORDER BY COALESCE(f.updated_at, f.created_at) DESC NULLS LAST,
+                     f.assigned_at DESC NULLS LAST, f.faktur_petugas_id DESC
+            LIMIT 1
+        ) tukar ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT f.faktur_petugas_id, f.kd_status
+            FROM public.d_faktur_petugas f
+            WHERE f.piutang_id = p.piutang_id
+              AND f.is_active = 'Y' AND f.kegiatan = 'PENAGIHAN'
+            ORDER BY COALESCE(f.updated_at, f.created_at) DESC NULLS LAST,
+                     f.assigned_at DESC NULLS LAST, f.faktur_petugas_id DESC
+            LIMIT 1
+        ) penagihan ON TRUE
+    ) fp ON TRUE
+    LEFT JOIN public.m_customer mc ON mc.kode_customer = p.customer
+    LEFT JOIN public.m_referensi mr ON mr.kd_ref = p.cabang AND mr.jns_ref = 'cabang_id'
+    WHERE p.diterima = '1'
+      AND fp.fp_tukar_id IS NOT NULL AND fp.status_tukar_faktur IS NULL\n      :condition
+
+`;
+
+// PENERIMAAN PENUGASAN PENAGIHAN
+
+query.getDaftarPekerjaanPenerimaanPenugasanPenagihan = `
+    SELECT
+        p.piutang_id, p.no_faktur, p.no_billing, p.document_type,
+        p.customer, mc.name AS nama_customer,
+        p.sales, mus.nama AS nama_sales,
+        p.cabang, mr.ur_ref AS nama_cabang,
+        p.posting_date, p.jatuh_tempo, p.dpp, p.ppn, p.pph,
+        (COALESCE(p.dpp, 0) + COALESCE(p.ppn, 0) - COALESCE(pay.total_nominal_bayar, 0)) AS saldo_piutang,
+        p.aging, p.status_piutang,
+        fp.fp_tukar_id AS tukar_faktur_petugas_id,
+        fp.tukar_nip AS tukar_faktur_nip,
+        mu_tukar.nama AS tukar_faktur_nama,
+        fp.tukar_assigned_at AS tukar_faktur_assigned_at,
+        fp.fp_penagihan_id AS penagihan_petugas_id,
+        fp.penagihan_nip AS penagihan_nip,
+        mu_penagihan.nama AS penagihan_nama,
+        fp.penagihan_assigned_at AS penagihan_assigned_at,
+        fp.status_tukar_faktur, fp.status_penagihan,
+        CASE WHEN fp.fp_tukar_id IS NOT NULL OR fp.fp_penagihan_id IS NOT NULL
+             THEN 'SUDAH_DITUGASKAN' ELSE 'BELUM_DITUGASKAN' END AS status_penugasan,
+        p.created_by, p.created_at, p.updated_by, p.updated_at
+    FROM public.d_piutang p
+    LEFT JOIN public.m_user mus ON mus.kode_sales = p.sales
+    LEFT JOIN LATERAL (
+        SELECT tukar.faktur_petugas_id AS fp_tukar_id,
+               tukar.nip AS tukar_nip,
+               tukar.assigned_at AS tukar_assigned_at,
+               tukar.kd_status AS status_tukar_faktur,
+               penagihan.faktur_petugas_id AS fp_penagihan_id,
+               penagihan.nip AS penagihan_nip,
+               penagihan.assigned_at AS penagihan_assigned_at,
+               penagihan.kd_status AS status_penagihan
+        FROM (SELECT 1) base
+        LEFT JOIN LATERAL (
+            SELECT f.faktur_petugas_id, f.nip, f.assigned_at, f.kd_status
+            FROM public.d_faktur_petugas f
+            WHERE f.piutang_id = p.piutang_id
+              AND f.is_active = 'Y' AND f.kegiatan = 'TUKAR_FAKTUR'
+            ORDER BY COALESCE(f.updated_at, f.created_at) DESC NULLS LAST,
+                     f.assigned_at DESC NULLS LAST, f.faktur_petugas_id DESC
+            LIMIT 1
+        ) tukar ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT f.faktur_petugas_id, f.nip, f.assigned_at, f.kd_status
+            FROM public.d_faktur_petugas f
+            WHERE f.piutang_id = p.piutang_id
+              AND f.is_active = 'Y' AND f.kegiatan = 'PENAGIHAN'
+              AND f.nip = :nip
+            ORDER BY COALESCE(f.updated_at, f.created_at) DESC NULLS LAST,
+                     f.assigned_at DESC NULLS LAST, f.faktur_petugas_id DESC
+            LIMIT 1
+        ) penagihan ON TRUE
+    ) fp ON TRUE
+    LEFT JOIN public.m_user mu_tukar ON mu_tukar.nip = fp.tukar_nip
+    LEFT JOIN public.m_user mu_penagihan ON mu_penagihan.nip = fp.penagihan_nip
+    LEFT JOIN public.m_customer mc ON mc.kode_customer = p.customer
+    LEFT JOIN public.m_referensi mr ON mr.kd_ref = p.cabang AND mr.jns_ref = 'cabang_id'
+    LEFT JOIN LATERAL (
+        SELECT SUM(dp.nominal_bayar) AS total_nominal_bayar
+        FROM public.d_pembayaran dp
+        JOIN LATERAL (
+            SELECT ds.kd_status
+            FROM public.d_status ds
+            WHERE ds.foreign_id = dp.pembayaran_id AND ds.kegiatan = 'PENAGIHAN'
+            ORDER BY ds.created_at DESC NULLS LAST
+            LIMIT 1
+        ) status_bayar ON status_bayar.kd_status = 'S'
+        WHERE dp.no_billing = p.no_billing
+    ) pay ON TRUE
+    WHERE p.diterima = '1'
+      AND fp.fp_penagihan_id IS NOT NULL AND fp.status_penagihan IS NULL\n      :condition
+    ORDER BY p.posting_date DESC NULLS LAST, p.no_faktur DESC NULLS LAST, p.piutang_id DESC
+    LIMIT :limit OFFSET :offset
+
+`;
+
+query.countDaftarPekerjaanPenerimaanPenugasanPenagihan = `
+    SELECT COUNT(*)::int AS total
+    FROM public.d_piutang p
+    LEFT JOIN LATERAL (
+        SELECT tukar.faktur_petugas_id AS fp_tukar_id,
+               tukar.kd_status AS status_tukar_faktur,
+               penagihan.faktur_petugas_id AS fp_penagihan_id,
+               penagihan.kd_status AS status_penagihan
+        FROM (SELECT 1) base
+        LEFT JOIN LATERAL (
+            SELECT f.faktur_petugas_id, f.kd_status
+            FROM public.d_faktur_petugas f
+            WHERE f.piutang_id = p.piutang_id
+              AND f.is_active = 'Y' AND f.kegiatan = 'TUKAR_FAKTUR'
+            ORDER BY COALESCE(f.updated_at, f.created_at) DESC NULLS LAST,
+                     f.assigned_at DESC NULLS LAST, f.faktur_petugas_id DESC
+            LIMIT 1
+        ) tukar ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT f.faktur_petugas_id, f.kd_status
+            FROM public.d_faktur_petugas f
+            WHERE f.piutang_id = p.piutang_id
+              AND f.is_active = 'Y' AND f.kegiatan = 'PENAGIHAN'
+              AND f.nip = :nip
+            ORDER BY COALESCE(f.updated_at, f.created_at) DESC NULLS LAST,
+                     f.assigned_at DESC NULLS LAST, f.faktur_petugas_id DESC
+            LIMIT 1
+        ) penagihan ON TRUE
+    ) fp ON TRUE
+    LEFT JOIN public.m_customer mc ON mc.kode_customer = p.customer
+    LEFT JOIN public.m_referensi mr ON mr.kd_ref = p.cabang AND mr.jns_ref = 'cabang_id'
+    WHERE p.diterima = '1'
+      AND fp.fp_penagihan_id IS NOT NULL AND fp.status_penagihan IS NULL\n      :condition
+
+`;
+
+// TUKAR FAKTUR
+
+query.getDaftarPekerjaanTukarFaktur = `
+    SELECT
+        p.piutang_id,
+        p.no_faktur,
+        p.no_billing,
+        p.document_type,
+        p.customer,
+        mc.name AS nama_customer,
+        p.sales,
+        mus.nama AS nama_sales,
+        p.cabang,
+        mr.ur_ref AS nama_cabang,
+        p.posting_date,
+        p.jatuh_tempo,
+        p.dpp,
+        p.ppn,
+        p.pph,
+
+        (
+            COALESCE(p.dpp, 0)
+            + COALESCE(p.ppn, 0)
+            - COALESCE(pay.total_nominal_bayar, 0)
+        ) AS saldo_piutang,
+
+        p.aging,
+        p.status_piutang,
+
+        fp.faktur_petugas_id AS tukar_faktur_petugas_id,
+        fp.nip AS tukar_faktur_nip,
+        mu.nama AS tukar_faktur_nama,
+        fp.assigned_at AS tukar_faktur_assigned_at,
+
+        tf.tukar_faktur_id,
+        tf.kd_status AS status_tukar_faktur,
+
+        p.created_by,
+        p.created_at,
+        p.updated_by,
+        p.updated_at
+
+    FROM public.d_piutang p
+
+    LEFT JOIN public.m_user mus
+        ON mus.kode_sales = p.sales
+
+    -- PENUGASAN AKTIF TUKAR FAKTUR MILIK SALES
+    INNER JOIN LATERAL (
+        SELECT
+            f.faktur_petugas_id,
+            f.nip,
+            f.assigned_at
+        FROM public.d_faktur_petugas f
+        WHERE f.piutang_id = p.piutang_id
+          AND f.kegiatan = 'TUKAR_FAKTUR'
+          AND f.is_active = 'Y'
+          AND f.kd_status = 'A'
+          AND f.nip = :nip
+        ORDER BY
+            COALESCE(f.updated_at, f.created_at) DESC NULLS LAST,
+            f.assigned_at DESC NULLS LAST,
+            f.faktur_petugas_id DESC
+        LIMIT 1
+    ) fp ON TRUE
+
+    LEFT JOIN public.m_user mu
+        ON mu.nip = fp.nip
+
+    -- DATA TUKAR FAKTUR TERAKHIR
+    LEFT JOIN LATERAL (
+        SELECT
+            tf.tukar_faktur_id,
+            tf.kd_status
+        FROM public.d_tukar_faktur tf
+        WHERE tf.piutang_id = p.piutang_id
+          AND tf.flag_aktif = 'Y'
+        ORDER BY
+            tf.created_at DESC NULLS LAST,
+            tf.tukar_faktur_id DESC
+        LIMIT 1
+    ) tf ON TRUE
+
+    LEFT JOIN public.m_customer mc
+        ON mc.kode_customer = p.customer
+
+    LEFT JOIN public.m_referensi mr
+        ON mr.kd_ref = p.cabang
+       AND mr.jns_ref = 'cabang_id'
+
+    -- COLLECTION YANG SUDAH TERVERIFIKASI
+    LEFT JOIN LATERAL (
+        SELECT
+            SUM(dp.nominal_bayar) AS total_nominal_bayar
+        FROM public.d_pembayaran dp
+        JOIN LATERAL (
+            SELECT ds.kd_status
+            FROM public.d_status ds
+            WHERE ds.foreign_id = dp.pembayaran_id
+              AND ds.kegiatan = 'PENAGIHAN'
+            ORDER BY ds.created_at DESC NULLS LAST
+            LIMIT 1
+        ) status_bayar
+            ON status_bayar.kd_status = 'S'
+        WHERE dp.no_billing = p.no_billing
+    ) pay ON TRUE
+
+    WHERE p.diterima = '1'
+
+      -- BELUM DITUKAR
+      AND tf.tukar_faktur_id IS NULL
+
+      :condition
+
+    ORDER BY
+        p.posting_date DESC NULLS LAST,
+        p.no_faktur DESC NULLS LAST,
+        p.piutang_id DESC
+
+    LIMIT :limit OFFSET :offset
+`;
+
+query.countDaftarPekerjaanTukarFaktur = `
+    SELECT COUNT(*)::int AS total
+
+    FROM public.d_piutang p
+
+    -- PENUGASAN AKTIF TUKAR FAKTUR MILIK SALES
+    INNER JOIN LATERAL (
+        SELECT
+            f.faktur_petugas_id
+        FROM public.d_faktur_petugas f
+        WHERE f.piutang_id = p.piutang_id
+          AND f.kegiatan = 'TUKAR_FAKTUR'
+          AND f.is_active = 'Y'
+          AND f.kd_status = 'A'
+          AND f.nip = :nip
+        ORDER BY
+            COALESCE(f.updated_at, f.created_at) DESC NULLS LAST,
+            f.assigned_at DESC NULLS LAST,
+            f.faktur_petugas_id DESC
+        LIMIT 1
+    ) fp ON TRUE
+
+    -- DATA TUKAR FAKTUR TERAKHIR
+    LEFT JOIN LATERAL (
+        SELECT
+            tf.tukar_faktur_id,
+            tf.kd_status
+        FROM public.d_tukar_faktur tf
+        WHERE tf.piutang_id = p.piutang_id
+          AND tf.flag_aktif = 'Y'
+        ORDER BY
+            tf.created_at DESC NULLS LAST,
+            tf.tukar_faktur_id DESC
+        LIMIT 1
+    ) tf ON TRUE
+
+    LEFT JOIN public.m_customer mc
+        ON mc.kode_customer = p.customer
+
+    LEFT JOIN public.m_referensi mr
+        ON mr.kd_ref = p.cabang
+       AND mr.jns_ref = 'cabang_id'
+
+    LEFT JOIN public.m_user mus
+        ON mus.kode_sales = p.sales
+
+    WHERE p.diterima = '1'
+
+      -- BELUM DITUKAR
+      AND tf.tukar_faktur_id IS NULL
+
+      :condition
+`;
+
+// PEMBAYARAN
+
+query.getDaftarPekerjaanPembayaran = `
+    SELECT
+        p.piutang_id,
+        p.no_faktur,
+        p.no_billing,
+        p.document_type,
+        p.customer,
+        mc.name AS nama_customer,
+        p.sales,
+        mus.nama AS nama_sales,
+        p.cabang,
+        mr.ur_ref AS nama_cabang,
+        p.posting_date,
+        p.jatuh_tempo,
+        p.dpp,
+        p.ppn,
+        p.pph,
+
+        COALESCE(pay.total_nominal_bayar, 0)
+            AS total_nominal_bayar,
+
+        COALESCE(cod.total_nominal_billing, 0)
+            AS total_nominal_billing,
+
+        (
+            COALESCE(p.dpp, 0)
+            + COALESCE(p.ppn, 0)
+            - COALESCE(pay.total_nominal_bayar, 0)
+            - COALESCE(cod.total_nominal_billing, 0)
+        ) AS saldo_piutang,
+
+        p.aging,
+        p.status_piutang,
+
+        fp.faktur_petugas_id AS penagihan_petugas_id,
+        fp.nip AS penagihan_nip,
+        mu_penagihan.nama AS penagihan_nama,
+        fp.assigned_at AS penagihan_assigned_at,
+
+        p.created_by,
+        p.created_at,
+        p.updated_by,
+        p.updated_at
+
+    FROM public.d_piutang p
+
+    LEFT JOIN public.m_user mus
+        ON mus.kode_sales = p.sales
+
+    -- =================================================
+    -- PENUGASAN PENAGIHAN MILIK SALES
+    -- =================================================
+    INNER JOIN LATERAL (
+        SELECT
+            f.faktur_petugas_id,
+            f.nip,
+            f.assigned_at
+        FROM public.d_faktur_petugas f
+        WHERE f.piutang_id = p.piutang_id
+          AND f.kegiatan = 'PENAGIHAN'
+          AND f.kd_status = 'A'
+          AND f.is_active = 'Y'
+          AND f.nip = :nip
+        ORDER BY
+            COALESCE(f.updated_at, f.created_at) DESC NULLS LAST,
+            f.assigned_at DESC NULLS LAST,
+            f.faktur_petugas_id DESC
+        LIMIT 1
+    ) fp ON TRUE
+
+    LEFT JOIN public.m_user mu_penagihan
+        ON mu_penagihan.nip = fp.nip
+
+    LEFT JOIN public.m_customer mc
+        ON mc.kode_customer = p.customer
+
+    LEFT JOIN public.m_referensi mr
+        ON mr.kd_ref = p.cabang
+       AND mr.jns_ref = 'cabang_id'
+
+    -- =================================================
+    -- TOTAL COLLECTION YANG SUDAH TERVERIFIKASI
+    -- =================================================
+    LEFT JOIN LATERAL (
+        SELECT
+            SUM(COALESCE(dp.nominal_bayar, 0))
+                AS total_nominal_bayar
+        FROM public.d_pembayaran dp
+
+        JOIN LATERAL (
+            SELECT ds.kd_status
+            FROM public.d_status ds
+            WHERE ds.foreign_id = dp.pembayaran_id
+              AND ds.kegiatan = 'PENAGIHAN'
+            ORDER BY ds.created_at DESC NULLS LAST
+            LIMIT 1
+        ) status_bayar
+            ON status_bayar.kd_status = 'S'
+
+        WHERE BTRIM(COALESCE(dp.no_billing, ''))
+            = BTRIM(COALESCE(p.no_billing, ''))
+    ) pay ON TRUE
+
+    -- =================================================
+    -- TOTAL COD PER BILLING
+    -- =================================================
+    LEFT JOIN LATERAL (
+        SELECT
+            SUM(COALESCE(dc.nominal_billing, 0))
+                AS total_nominal_billing
+        FROM public.d_cod dc
+        WHERE BTRIM(COALESCE(dc.no_billing, ''))
+            = BTRIM(COALESCE(p.no_billing, ''))
+    ) cod ON TRUE
+
+    WHERE p.diterima = '1'
+
+      -- ===============================================
+      -- BELUM ADA STATUS SELESAI PENAGIHAN
+      -- ===============================================
+      AND NOT EXISTS (
+          SELECT 1
+          FROM public.d_status ds
+          WHERE ds.foreign_id = p.piutang_id
+            AND ds.kegiatan = 'PENAGIHAN'
+            AND ds.kd_status = 'S'
+      )
+
+      -- ===============================================
+      -- SALDO PIUTANG SETELAH COLLECTION DAN COD
+      -- SALDO NEGATIF TETAP DIANGGAP BELUM LUNAS
+      -- SALDO POSITIF DI BAWAH 1 DIANGGAP LUNAS
+      -- ===============================================
+      AND (
+          (
+              COALESCE(p.dpp, 0)
+              + COALESCE(p.ppn, 0)
+              - COALESCE(pay.total_nominal_bayar, 0)
+              - COALESCE(cod.total_nominal_billing, 0)
+          ) < 0
+
+          OR
+
+          (
+              COALESCE(p.dpp, 0)
+              + COALESCE(p.ppn, 0)
+              - COALESCE(pay.total_nominal_bayar, 0)
+              - COALESCE(cod.total_nominal_billing, 0)
+          ) >= 1
+      )
+
+      :condition
+
+    ORDER BY
+        p.posting_date DESC NULLS LAST,
+        p.no_faktur DESC NULLS LAST,
+        p.piutang_id DESC
+
+    LIMIT :limit OFFSET :offset
+`;
+
+query.countDaftarPekerjaanPembayaran = `
+    SELECT COUNT(*)::INTEGER AS total
+
+    FROM public.d_piutang p
+
+    -- =================================================
+    -- PENUGASAN PENAGIHAN MILIK SALES
+    -- =================================================
+    WHERE p.diterima = '1'
+
+      AND EXISTS (
+          SELECT 1
+          FROM public.d_faktur_petugas fp
+          WHERE fp.piutang_id = p.piutang_id
+            AND fp.kegiatan = 'PENAGIHAN'
+            AND fp.kd_status = 'A'
+            AND fp.is_active = 'Y'
+            AND fp.nip = :nip
+      )
+
+      -- ===============================================
+      -- BELUM ADA STATUS SELESAI PENAGIHAN
+      -- ===============================================
+      AND NOT EXISTS (
+          SELECT 1
+          FROM public.d_status ds
+          WHERE ds.foreign_id = p.piutang_id
+            AND ds.kegiatan = 'PENAGIHAN'
+            AND ds.kd_status = 'S'
+      )
+
+      -- ===============================================
+      -- SALDO PIUTANG SETELAH COLLECTION DAN COD
+      -- ===============================================
+      AND (
+          (
+              COALESCE(p.dpp, 0)
+              + COALESCE(p.ppn, 0)
+              - COALESCE((
+                  SELECT SUM(COALESCE(dp.nominal_bayar, 0))
+                  FROM public.d_pembayaran dp
+
+                  JOIN LATERAL (
+                      SELECT ds.kd_status
+                      FROM public.d_status ds
+                      WHERE ds.foreign_id = dp.pembayaran_id
+                        AND ds.kegiatan = 'PENAGIHAN'
+                      ORDER BY ds.created_at DESC NULLS LAST
+                      LIMIT 1
+                  ) status_bayar
+                      ON status_bayar.kd_status = 'S'
+
+                  WHERE BTRIM(COALESCE(dp.no_billing, ''))
+                      = BTRIM(COALESCE(p.no_billing, ''))
+              ), 0)
+
+              - COALESCE((
+                  SELECT SUM(COALESCE(dc.nominal_billing, 0))
+                  FROM public.d_cod dc
+                  WHERE BTRIM(COALESCE(dc.no_billing, ''))
+                      = BTRIM(COALESCE(p.no_billing, ''))
+              ), 0)
+          ) < 0
+
+          OR
+
+          (
+              COALESCE(p.dpp, 0)
+              + COALESCE(p.ppn, 0)
+              - COALESCE((
+                  SELECT SUM(COALESCE(dp.nominal_bayar, 0))
+                  FROM public.d_pembayaran dp
+
+                  JOIN LATERAL (
+                      SELECT ds.kd_status
+                      FROM public.d_status ds
+                      WHERE ds.foreign_id = dp.pembayaran_id
+                        AND ds.kegiatan = 'PENAGIHAN'
+                      ORDER BY ds.created_at DESC NULLS LAST
+                      LIMIT 1
+                  ) status_bayar
+                      ON status_bayar.kd_status = 'S'
+
+                  WHERE BTRIM(COALESCE(dp.no_billing, ''))
+                      = BTRIM(COALESCE(p.no_billing, ''))
+              ), 0)
+
+              - COALESCE((
+                  SELECT SUM(COALESCE(dc.nominal_billing, 0))
+                  FROM public.d_cod dc
+                  WHERE BTRIM(COALESCE(dc.no_billing, ''))
+                      = BTRIM(COALESCE(p.no_billing, ''))
+              ), 0)
+          ) >= 1
+      )
+
+      :condition
+`;
 
 module.exports = query;
