@@ -45684,4 +45684,290 @@ query.countDaftarPekerjaanPembayaran = `
       :condition
 `;
 
+query.getDaftarPekerjaanPenerimaanFakturPengantaran = `
+    SELECT
+        p.piutang_id,
+        p.no_faktur,
+        p.no_billing,
+        p.document_type,
+        p.customer,
+        mc.name AS nama_customer,
+        p.sales,
+        mus.nama AS nama_sales,
+        p.cabang,
+        mr.ur_ref AS nama_cabang,
+        p.posting_date,
+        p.jatuh_tempo,
+        p.dpp,
+        p.ppn,
+        p.pph,
+
+        (
+            COALESCE(p.dpp, 0) +
+            COALESCE(p.ppn, 0) -
+            COALESCE(pay.total_nominal_bayar, 0)
+        ) AS saldo_piutang,
+
+        p.aging,
+        p.status_piutang,
+        p.diterima,
+
+        CASE
+            WHEN COALESCE(p.diterima::text, '0') = '1'
+                THEN 'DITERIMA'
+            ELSE 'BELUM_DITERIMA'
+        END AS status_terima_faktur,
+
+        penerimaan.status_id AS penerimaan_status_id,
+        penerimaan.kd_status AS kd_status_penerimaan,
+        penerimaan.keterangan AS keterangan_penerimaan,
+        penerimaan.created_by AS penerimaan_created_by,
+        penerimaan.created_at AS penerimaan_created_at,
+        penerimaan.updated_by AS penerimaan_updated_by,
+        penerimaan.updated_at AS penerimaan_updated_at,
+
+        p.created_by,
+        p.created_at,
+        p.updated_by,
+        p.updated_at
+
+    FROM public.d_piutang p
+
+    LEFT JOIN public.m_user mus
+      ON mus.kode_sales = p.sales
+
+    LEFT JOIN public.m_customer mc
+      ON mc.kode_customer = p.customer
+
+    LEFT JOIN public.m_referensi mr
+      ON mr.kd_ref = p.cabang
+     AND mr.jns_ref = 'cabang_id'
+
+    LEFT JOIN LATERAL (
+        SELECT
+            ds.status_id,
+            ds.kd_status,
+            ds.keterangan,
+            ds.created_by,
+            ds.created_at,
+            ds.updated_by,
+            ds.updated_at
+        FROM public.d_status ds
+        WHERE ds.foreign_id = p.piutang_id
+          AND ds.kegiatan = 'PENERIMAAN_FAKTUR'
+        ORDER BY
+            ds.created_at DESC NULLS LAST,
+            ds.status_id DESC
+        LIMIT 1
+    ) penerimaan ON TRUE
+
+    LEFT JOIN LATERAL (
+        SELECT SUM(dp.nominal_bayar) AS total_nominal_bayar
+        FROM public.d_pembayaran dp
+        JOIN LATERAL (
+            SELECT ds.kd_status
+            FROM public.d_status ds
+            WHERE ds.foreign_id = dp.pembayaran_id
+              AND ds.kegiatan = 'PENAGIHAN'
+            ORDER BY
+                ds.created_at DESC NULLS LAST,
+                ds.status_id DESC
+            LIMIT 1
+        ) status_bayar ON status_bayar.kd_status = 'S'
+        WHERE dp.no_billing = p.no_billing
+    ) pay ON TRUE
+
+    WHERE 1 = 1
+        :condition
+
+    ORDER BY
+        p.posting_date DESC NULLS LAST,
+        p.no_faktur DESC NULLS LAST,
+        p.piutang_id DESC
+
+    LIMIT :limit
+    OFFSET :offset
+`;
+
+
+// ============================================================
+// QUERY 1 - COUNT PENERIMAAN FAKTUR PENGANTARAN
+// ============================================================
+
+query.countDaftarPekerjaanPenerimaanFakturPengantaran = `
+    SELECT COUNT(*)::int AS total
+    FROM public.d_piutang p
+
+    LEFT JOIN public.m_customer mc
+      ON mc.kode_customer = p.customer
+
+    LEFT JOIN public.m_referensi mr
+      ON mr.kd_ref = p.cabang
+     AND mr.jns_ref = 'cabang_id'
+
+    LEFT JOIN public.m_user mus
+      ON mus.kode_sales = p.sales
+
+    WHERE 1 = 1
+        :condition
+`;
+
+
+// ============================================================
+// QUERY 2 - LIST MENERUSKAN FAKTUR KE INKASO
+// ============================================================
+
+query.getDaftarPekerjaanMeneruskanFakturKeInkaso = `
+    SELECT
+        p.piutang_id,
+        p.no_faktur,
+        p.no_billing,
+        p.document_type,
+        p.customer,
+        mc.name AS nama_customer,
+        p.sales,
+        mus.nama AS nama_sales,
+        p.cabang,
+        mr.ur_ref AS nama_cabang,
+        p.posting_date,
+        p.jatuh_tempo,
+        p.dpp,
+        p.ppn,
+        p.pph,
+
+        (
+            COALESCE(p.dpp, 0) +
+            COALESCE(p.ppn, 0) -
+            COALESCE(pay.total_nominal_bayar, 0)
+        ) AS saldo_piutang,
+
+        p.aging,
+        p.status_piutang,
+        p.diterima,
+        p.diteruskan_ke_inkaso,
+
+        CASE
+            WHEN COALESCE(p.diteruskan_ke_inkaso::text, '0') = '1'
+                THEN 'DITERUSKAN'
+            ELSE 'BELUM_DITERUSKAN'
+        END AS status_diteruskan_ke_inkaso,
+
+        penerimaan.status_id AS penerimaan_status_id,
+        penerimaan.kd_status AS kd_status_penerimaan,
+        penerimaan.keterangan AS keterangan_penerimaan,
+        penerimaan.created_by AS diterima_created_by,
+        penerimaan.created_at AS tanggal_diterima,
+
+        penerusan.status_id AS penerusan_status_id,
+        penerusan.kd_status AS kd_status_diteruskan,
+        penerusan.keterangan AS keterangan_diteruskan,
+        penerusan.created_by AS diteruskan_created_by,
+        penerusan.created_at AS tanggal_diteruskan,
+        penerusan.updated_by AS diteruskan_updated_by,
+        penerusan.updated_at AS diteruskan_updated_at,
+
+        p.created_by,
+        p.created_at,
+        p.updated_by,
+        p.updated_at
+
+    FROM public.d_piutang p
+
+    LEFT JOIN public.m_user mus
+      ON mus.kode_sales = p.sales
+
+    LEFT JOIN public.m_customer mc
+      ON mc.kode_customer = p.customer
+
+    LEFT JOIN public.m_referensi mr
+      ON mr.kd_ref = p.cabang
+     AND mr.jns_ref = 'cabang_id'
+
+    LEFT JOIN LATERAL (
+        SELECT
+            ds.status_id,
+            ds.kd_status,
+            ds.keterangan,
+            ds.created_by,
+            ds.created_at,
+            ds.updated_by,
+            ds.updated_at
+        FROM public.d_status ds
+        WHERE ds.foreign_id = p.piutang_id
+          AND ds.kegiatan = 'PENERIMAAN_FAKTUR'
+        ORDER BY
+            ds.created_at DESC NULLS LAST,
+            ds.status_id DESC
+        LIMIT 1
+    ) penerimaan ON TRUE
+
+    LEFT JOIN LATERAL (
+        SELECT
+            ds.status_id,
+            ds.kd_status,
+            ds.keterangan,
+            ds.created_by,
+            ds.created_at,
+            ds.updated_by,
+            ds.updated_at
+        FROM public.d_status ds
+        WHERE ds.foreign_id = p.piutang_id
+          AND ds.kegiatan = 'DITERUSKAN_KE_INKASO'
+        ORDER BY
+            ds.created_at DESC NULLS LAST,
+            ds.status_id DESC
+        LIMIT 1
+    ) penerusan ON TRUE
+
+    LEFT JOIN LATERAL (
+        SELECT SUM(dp.nominal_bayar) AS total_nominal_bayar
+        FROM public.d_pembayaran dp
+        JOIN LATERAL (
+            SELECT ds.kd_status
+            FROM public.d_status ds
+            WHERE ds.foreign_id = dp.pembayaran_id
+              AND ds.kegiatan = 'PENAGIHAN'
+            ORDER BY
+                ds.created_at DESC NULLS LAST,
+                ds.status_id DESC
+            LIMIT 1
+        ) status_bayar ON status_bayar.kd_status = 'S'
+        WHERE dp.no_billing = p.no_billing
+    ) pay ON TRUE
+
+    WHERE 1 = 1
+        :condition
+
+    ORDER BY
+        p.posting_date DESC NULLS LAST,
+        p.no_faktur DESC NULLS LAST,
+        p.piutang_id DESC
+
+    LIMIT :limit
+    OFFSET :offset
+`;
+
+
+// ============================================================
+// QUERY 2 - COUNT MENERUSKAN FAKTUR KE INKASO
+// ============================================================
+
+query.countDaftarPekerjaanMeneruskanFakturKeInkaso = `
+    SELECT COUNT(*)::int AS total
+    FROM public.d_piutang p
+
+    LEFT JOIN public.m_customer mc
+      ON mc.kode_customer = p.customer
+
+    LEFT JOIN public.m_referensi mr
+      ON mr.kd_ref = p.cabang
+     AND mr.jns_ref = 'cabang_id'
+
+    LEFT JOIN public.m_user mus
+      ON mus.kode_sales = p.sales
+
+    WHERE 1 = 1
+        :condition
+`;
+
 module.exports = query;

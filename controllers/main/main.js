@@ -2431,3 +2431,48 @@ exports.getDaftarPekerjaanPembayaran = async (req, res) => {
         'GET DAFTAR PEKERJAAN PEMBAYARAN'
     );
 };
+
+const handleTaskAktifAdminLogistikRequest = async (
+    req,
+    res,
+    serviceMethod,
+    logLabel
+) => {
+    try {
+        const params = {
+            ...req.query,
+            dataUser: req.user || req.dataUser || null
+        };
+
+        const result = await serviceMethod(params);
+
+        return res
+            .status(statusCode.success)
+            .json(successMessage(result));
+
+    } catch (error) {
+        console.log(error, `ERROR ${logLabel}`);
+
+        return res
+            .status(statusCode.error)
+            .json(errorMessage(error));
+    }
+};
+
+exports.getDaftarPekerjaanPenerimaanFakturPengantaran = async (req, res) => {
+    return handleTaskAktifAdminLogistikRequest(
+        req,
+        res,
+        serviceMain.getDaftarPekerjaanPenerimaanFakturPengantaran,
+        'GET DAFTAR PEKERJAAN PENERIMAAN FAKTUR PENGANTARAN'
+    );
+};
+
+exports.getDaftarPekerjaanMeneruskanFakturKeInkaso = async (req, res) => {
+    return handleTaskAktifAdminLogistikRequest(
+        req,
+        res,
+        serviceMain.getDaftarPekerjaanMeneruskanFakturKeInkaso,
+        'GET DAFTAR PEKERJAAN MENERUSKAN FAKTUR KE INKASO'
+    );
+};

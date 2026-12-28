@@ -150,7 +150,7 @@ exports.getReferensiByJenis = async (jns_ref, keyword, cabang_id, dataUser) => {
     //     }
     // }
     if (
-        ['02', '03', '04'].includes(
+        ['02', '07', '03', '04'].includes(
             String(dataUser?.role_id || '')
         ) && ['cabang_id', 'cabang'].includes(jns_ref)
     ) {
@@ -3381,7 +3381,7 @@ exports.getDataKreasiFaktur = async (params = {}) => {
 
         // FILTER CABANG BERDASARKAN ROLE
         if (
-            ['02', '03'].includes(
+            ['02', '07', '03'].includes(
                 String(params?.dataUser?.role_id || '')
             )
         ) {
@@ -4871,7 +4871,7 @@ exports.getListDataCod = async ({
         // FILTER CABANG UNTUK ROLE 02 DAN 03
         const roleId = String(dataUser?.role_id || '');
 
-        if (['02', '03'].includes(roleId)) {
+        if (['02', '07', '03'].includes(roleId)) {
             condition += `
                 AND cod.cabang_id = :role_cabang
             `;
@@ -5315,7 +5315,7 @@ exports.updateFakturPetugas = async (payload, transaction) => {
 
 //         // FILTER CABANG BERDASARKAN ROLE
 //         if (
-//             ['02', '03'].includes(
+//             ['02', '07', '03'].includes(
 //                 String(params?.dataUser?.role_id || '')
 //             )
 //         ) {
@@ -5633,7 +5633,7 @@ exports.getDataFakturPetugas = async (params = {}) => {
 
         // FILTER CABANG BERDASARKAN ROLE
         if (
-            ['02', '03'].includes(
+            ['02', '07', '03'].includes(
                 String(params?.dataUser?.role_id || '')
             )
         ) {
@@ -6231,7 +6231,7 @@ exports.getDataVerifikasiTukarFaktur = async (params = {}) => {
 
         // FILTER CABANG BERDASARKAN ROLE
         if (
-            ['02', '03'].includes(
+            ['02', '07', '03'].includes(
                 String(params?.dataUser?.role_id || '')
             )
         ) {
@@ -6497,12 +6497,12 @@ exports.getDataVerifikasiPembayaran = async (params = {}) => {
         // =====================================================
         const roleId = String(params?.dataUser?.role_id || '');
 
-        if (['02', '03'].includes(roleId)) {
+        if (['02', '07', '03'].includes(roleId)) {
             condition += `
                 AND p.cabang = :role_cabang
             `;
 
-            if (['02'].includes(roleId)) {
+            if (['02', '07'].includes(roleId)) {
                 condition += `
                     AND dp.metode_pembayaran = 'BIAYA_LAIN'
                 `;
@@ -9314,7 +9314,7 @@ exports.verifikasiTukarFaktur = async (
 //         if (['05', '04'].includes(params?.dataUser?.role_id)) {
 //             condition += ` AND p.cabang = '${params?.dataUser?.cabang_id}' AND mu.nip = '${params?.dataUser?.nip}' `;
 //         }
-//         if (['02', '03'].includes(params?.dataUser?.role_id)) {
+//         if (['02', '07', '03'].includes(params?.dataUser?.role_id)) {
 //             condition += ` AND p.cabang = '${params?.dataUser?.cabang_id}' `;
 //         }
 //         /*
@@ -9984,12 +9984,12 @@ exports.verifikasiTukarFaktur = async (
 
 //             bind.role_cabang = params?.dataUser?.cabang_id;
 //             bind.role_nip = params?.dataUser?.nip;
-//         } else if (['02', '03'].includes(roleId)) {
+//         } else if (['02', '07', '03'].includes(roleId)) {
 //             condition += `
 //                 AND p.cabang = :role_cabang
 //             `;
 
-//             if (['02'].includes(roleId)) {
+//             if (['02', '07'].includes(roleId)) {
 //                 condition += `
 //                     AND EXISTS (SELECT 1 FROM d_pembayaran dpp where dpp.no_billing = p.no_billing AND dpp.metode_pembayaran = 'BIAYA_LAIN')
 //                 `;
@@ -10502,12 +10502,12 @@ exports.getDataBayarFaktur = async (params = {}) => {
 
             bind.role_cabang = params?.dataUser?.cabang_id;
             bind.role_nip = params?.dataUser?.nip;
-        } else if (['02', '03'].includes(roleId)) {
+        } else if (['02', '07', '03'].includes(roleId)) {
             condition += `
                 AND p.cabang = :role_cabang
             `;
 
-            // if (['02'].includes(roleId)) {
+            // if (['02', '07'].includes(roleId)) {
             //     condition += `
             //         AND EXISTS (SELECT 1 FROM d_pembayaran dpp where dpp.no_billing = p.no_billing AND dpp.metode_pembayaran = 'BIAYA_LAIN')
             //     `;
@@ -12050,7 +12050,7 @@ exports.getMonitoringPenugasan = async (params = {}) => {
         }
 
         if (
-            ['02', '03', '04'].includes(
+            ['02', '07', '03', '04'].includes(
                 String(params?.dataUser?.role_id || '')
             )
         ) {
@@ -13206,7 +13206,7 @@ exports.getDataKonfirmasiPiutang = async (params = {}) => {
         }
 
         if (
-            ['02', '03'].includes(
+            ['02', '07', '03'].includes(
                 String(params?.dataUser?.role_id || '')
             )
         ) {
@@ -13577,7 +13577,7 @@ exports.getDataPenerimaanLain = async (params) => {
 //         // FILTER ROLE CABANG
 //         const roleId = String(params?.dataUser?.role_id || '');
 
-//         if (['02', '03'].includes(roleId)) {
+//         if (['02', '07', '03'].includes(roleId)) {
 //             condition += ` AND p.cabang = :role_cabang `;
 //             filterBind.role_cabang = params?.dataUser?.cabang_id;
 //         }
@@ -13831,7 +13831,7 @@ exports.getDataLaporan = async (params) => {
         // =============================================
         const roleId = String(params?.dataUser?.role_id || '');
 
-        if (['02', '03'].includes(roleId)) {
+        if (['02', '07', '03'].includes(roleId)) {
             condition += ` AND p.cabang = :role_cabang `;
             filterBind.role_cabang = params?.dataUser?.cabang_id;
         }
@@ -15816,7 +15816,7 @@ const getValues = (params, ...keys) => {
 const prepareFilters = (params = {}) => {
     const roleId = String(params?.dataUser?.role_id || '').trim();
 
-    const isRoleCabang = ['02', '03', '04'].includes(roleId);
+    const isRoleCabang = ['02', '07', '03', '04'].includes(roleId);
 
     const cabang = isRoleCabang
         ? getValues(params.dataUser, 'cabang_id')
@@ -16249,7 +16249,7 @@ exports.getTrendPencairanPiutang = async (params) => {
 //         // =====================================================
 //         const roleId = String(params?.dataUser?.role_id || '').trim();
 
-//         const roleCabangEnabled = ['02', '03', '04'].includes(roleId);
+//         const roleCabangEnabled = ['02', '07', '03', '04'].includes(roleId);
 
 //         const roleCabang = roleCabangEnabled
 //             ? params?.dataUser?.cabang_id || null
@@ -16385,7 +16385,7 @@ exports.getTrendPencairanPiutang = async (params) => {
 //         // FILTER CABANG BERDASARKAN ROLE
 //         // =====================================================
 //         const roleId = String(params?.dataUser?.role_id || '').trim();
-//         const roleCabangEnabled = ['02', '03', '04'].includes(roleId);
+//         const roleCabangEnabled = ['02', '07', '03', '04'].includes(roleId);
 
 //         const roleCabang = roleCabangEnabled
 //             ? params?.dataUser?.cabang_id || null
@@ -16545,7 +16545,7 @@ exports.getDashboardCard1 = async (params = {}) => {
         // FILTER CABANG BERDASARKAN ROLE
         // =====================================================
         const roleId = String(params?.dataUser?.role_id || '').trim();
-        const roleCabangEnabled = ['02', '03', '04'].includes(roleId);
+        const roleCabangEnabled = ['02', '07', '03', '04'].includes(roleId);
 
         const roleCabang = roleCabangEnabled
             ? params?.dataUser?.cabang_id || null
@@ -16705,7 +16705,7 @@ exports.getDashboardCard1 = async (params = {}) => {
         // FILTER CABANG BERDASARKAN ROLE
         // =====================================================
         const roleId = String(params?.dataUser?.role_id || '').trim();
-        const roleCabangEnabled = ['02', '03', '04'].includes(roleId);
+        const roleCabangEnabled = ['02', '07', '03', '04'].includes(roleId);
 
         const roleCabang = roleCabangEnabled
             ? params?.dataUser?.cabang_id || null
@@ -18163,7 +18163,7 @@ exports.getProdukDashboard = async (params) => {
 //             !cabang.some((item) => item.toUpperCase() === 'ALL')
 //         ) {
 //             if (
-//                 ['02', '03', '04'].includes(
+//                 ['02', '07', '03', '04'].includes(
 //                     String(params?.dataUser?.role_id || '')
 //                 )
 //             ) {
@@ -18176,7 +18176,7 @@ exports.getProdukDashboard = async (params) => {
 //         }
 
 //         if (
-//             ['02', '03', '04'].includes(
+//             ['02', '07', '03', '04'].includes(
 //                 String(params?.dataUser?.role_id || '')
 //             ) && cabang.length === 0
 //         ) {
@@ -18315,7 +18315,7 @@ exports.getSaldoAkhirJatuhTempoDashboard = async (params) => {
             !cabang.some((item) => item.toUpperCase() === 'ALL')
         ) {
             if (
-                ['02', '03', '04'].includes(
+                ['02', '07', '03', '04'].includes(
                     String(params?.dataUser?.role_id || '')
                 )
             ) {
@@ -18328,7 +18328,7 @@ exports.getSaldoAkhirJatuhTempoDashboard = async (params) => {
         }
 
         if (
-            ['02', '03', '04'].includes(
+            ['02', '07', '03', '04'].includes(
                 String(params?.dataUser?.role_id || '')
             ) && cabang.length === 0
         ) {
@@ -18588,7 +18588,7 @@ exports.getAgingPiutangDashboard = async (params) => {
             !cabang.some((item) => item.toUpperCase() === 'ALL')
         ) {
             if (
-                ['02', '03', '04'].includes(
+                ['02', '07', '03', '04'].includes(
                     String(params?.dataUser?.role_id || '')
                 )
             ) {
@@ -18601,7 +18601,7 @@ exports.getAgingPiutangDashboard = async (params) => {
         }
 
         if (
-            ['02', '03', '04'].includes(
+            ['02', '07', '03', '04'].includes(
                 String(params?.dataUser?.role_id || '')
             ) && cabang.length === 0
         ) {
@@ -19437,53 +19437,90 @@ exports.getTotalDaftarPekerjaan = async (params = {}) => {
         let branchCondition = '';
 
         if (
-            ['02', '03'].includes(String(params?.dataUser?.role_id || '')) &&
+            ['02', '07', '03'].includes(String(params?.dataUser?.role_id || '')) &&
             params?.dataUser?.cabang_id
         ) {
             branchCondition = ' AND p.cabang = :role_cabang ';
             bind.role_cabang = params.dataUser.cabang_id;
         }
 
-        const [tukar, penagihan, verifikasiTukar, verifikasiPenagihan] =
-            await Promise.all([
-                db.query(
-                    query.countDaftarPekerjaanPenugasanTukarFaktur.replace(
-                        /:condition/g, branchCondition
-                    ),
-                    { replacements: bind, type: db.QueryTypes.SELECT }
+        const [
+            tukar,
+            penagihan,
+            verifikasiTukar,
+            verifikasiPenagihan,
+            penerimaanFakturPengantaran,
+            meneruskanFakturKeInkaso
+        ] = await Promise.all([
+            // SALES - Penugasan Tukar Faktur
+            db.query(
+                query.countDaftarPekerjaanPenugasanTukarFaktur.replace(
+                    /:condition/g, branchCondition
                 ),
-                db.query(
-                    query.countDaftarPekerjaanPenugasanPenagihan.replace(
-                        /:condition/g, branchCondition
-                    ),
-                    { replacements: bind, type: db.QueryTypes.SELECT }
+                { replacements: bind, type: db.QueryTypes.SELECT }
+            ),
+
+            // SALES - Penugasan Penagihan
+            db.query(
+                query.countDaftarPekerjaanPenugasanPenagihan.replace(
+                    /:condition/g, branchCondition
                 ),
-                db.query(
-                    query.countDaftarPekerjaanVerifikasiTukarFaktur.replace(
-                        /:condition/g, branchCondition
-                    ),
-                    { replacements: bind, type: db.QueryTypes.SELECT }
+                { replacements: bind, type: db.QueryTypes.SELECT }
+            ),
+
+            // SALES - Verifikasi Tukar Faktur
+            db.query(
+                query.countDaftarPekerjaanVerifikasiTukarFaktur.replace(
+                    /:condition/g, branchCondition
                 ),
-                db.query(
-                    query.countDaftarPekerjaanVerifikasiPenagihan.replace(
-                        /:condition/g, branchCondition
-                    ),
-                    { replacements: bind, type: db.QueryTypes.SELECT }
-                )
-            ]);
+                { replacements: bind, type: db.QueryTypes.SELECT }
+            ),
+
+            // SALES - Verifikasi Penagihan
+            db.query(
+                query.countDaftarPekerjaanVerifikasiPenagihan.replace(
+                    /:condition/g, branchCondition
+                ),
+                { replacements: bind, type: db.QueryTypes.SELECT }
+            ),
+
+            // ADMIN LOGISTIK - Penerimaan Faktur Pengantaran
+            db.query(
+                query.countDaftarPekerjaanPenerimaanFakturPengantaran.replace(
+                    /:condition/g, branchCondition
+                ),
+                { replacements: bind, type: db.QueryTypes.SELECT }
+            ),
+
+            // ADMIN LOGISTIK - Meneruskan Faktur ke Inkaso
+            db.query(
+                query.countDaftarPekerjaanMeneruskanFakturKeInkaso.replace(
+                    /:condition/g, branchCondition
+                ),
+                { replacements: bind, type: db.QueryTypes.SELECT }
+            )
+        ]);
 
         return {
+            // SALES
             penugasan_tukar_faktur: Number(tukar?.[0]?.total || 0),
             penugasan_penagihan: Number(penagihan?.[0]?.total || 0),
             verifikasi_tukar_faktur: Number(verifikasiTukar?.[0]?.total || 0),
-            verifikasi_penagihan: Number(verifikasiPenagihan?.[0]?.total || 0)
+            verifikasi_penagihan: Number(verifikasiPenagihan?.[0]?.total || 0),
+
+            // ADMIN LOGISTIK
+            penerimaan_faktur_pengantaran: Number(
+                penerimaanFakturPengantaran?.[0]?.total || 0
+            ),
+            meneruskan_faktur_ke_inkaso: Number(
+                meneruskanFakturKeInkaso?.[0]?.total || 0
+            )
         };
     } catch (error) {
         console.error('ERROR SERVICE GET TOTAL DAFTAR PEKERJAAN:', error);
         throw error;
     }
 };
-
 
 // =====================================================
 // PENUGASAN TUKAR FAKTUR
@@ -19497,7 +19534,7 @@ exports.getDaftarPekerjaanPenugasanTukarFaktur = async (params = {}) => {
         const bind = { limit, offset };
         let condition = '';
 
-        if (['02', '03'].includes(String(params?.dataUser?.role_id || '')) && params?.dataUser?.cabang_id) {
+        if (['02', '07', '03'].includes(String(params?.dataUser?.role_id || '')) && params?.dataUser?.cabang_id) {
             condition += ' AND p.cabang = :role_cabang ';
             bind.role_cabang = params.dataUser.cabang_id;
         }
@@ -19551,7 +19588,7 @@ exports.getDaftarPekerjaanPenugasanPenagihan = async (params = {}) => {
         const bind = { limit, offset };
         let condition = '';
 
-        if (['02', '03'].includes(String(params?.dataUser?.role_id || '')) && params?.dataUser?.cabang_id) {
+        if (['02', '07', '03'].includes(String(params?.dataUser?.role_id || '')) && params?.dataUser?.cabang_id) {
             condition += ' AND p.cabang = :role_cabang ';
             bind.role_cabang = params.dataUser.cabang_id;
         }
@@ -19605,7 +19642,7 @@ exports.getDaftarPekerjaanVerifikasiTukarFaktur = async (params = {}) => {
         const bind = { limit, offset };
         let condition = '';
 
-        if (['02', '03'].includes(String(params?.dataUser?.role_id || '')) && params?.dataUser?.cabang_id) {
+        if (['02', '07', '03'].includes(String(params?.dataUser?.role_id || '')) && params?.dataUser?.cabang_id) {
             condition += ' AND p.cabang = :role_cabang ';
             bind.role_cabang = params.dataUser.cabang_id;
         }
@@ -19659,7 +19696,7 @@ exports.getDaftarPekerjaanVerifikasiPenagihan = async (params = {}) => {
         const bind = { limit, offset };
         let condition = '';
 
-        if (['02', '03'].includes(String(params?.dataUser?.role_id || '')) && params?.dataUser?.cabang_id) {
+        if (['02', '07', '03'].includes(String(params?.dataUser?.role_id || '')) && params?.dataUser?.cabang_id) {
             condition += ' AND p.cabang = :role_cabang ';
             bind.role_cabang = params.dataUser.cabang_id;
         }
@@ -19877,6 +19914,152 @@ exports.getDaftarPekerjaanPembayaran = async (params = {}) => {
         return { page, limit, total_data: totalData, total_halaman: Math.ceil(totalData / limit), list_data: listData || [] };
     } catch (error) {
         console.error('ERROR SERVICE GET DAFTAR PEKERJAAN PEMBAYARAN:', error);
+        throw error;
+    }
+};
+
+exports.getDaftarPekerjaanPenerimaanFakturPengantaran = async (params = {}) => {
+    try {
+        const page = Math.max(1, Math.trunc(Number(params.page) || 1));
+        const limit = Math.min(100, Math.max(1, Math.trunc(Number(params.limit) || 10)));
+        const offset = (page - 1) * limit;
+        const keyword = String(params.keyword || '').trim();
+
+        const bind = { limit, offset };
+        let condition = '';
+
+        // Filter cabang user
+        if (
+            ['02', '07', '03'].includes(String(params?.dataUser?.role_id || '')) &&
+            params?.dataUser?.cabang_id
+        ) {
+            condition += ' AND p.cabang = :role_cabang ';
+            bind.role_cabang = params.dataUser.cabang_id;
+        }
+
+        // Filter keyword
+        if (keyword) {
+            condition += ` AND (
+                p.no_faktur ILIKE :keyword
+                OR p.no_billing ILIKE :keyword
+                OR p.customer ILIKE :keyword
+                OR p.sales ILIKE :keyword
+                OR p.cabang ILIKE :keyword
+                OR p.document_type ILIKE :keyword
+                OR p.posting_date::text ILIKE :keyword
+                OR p.jatuh_tempo::text ILIKE :keyword
+                OR mc.name ILIKE :keyword
+                OR mr.ur_ref ILIKE :keyword
+            )`;
+
+            bind.keyword = `%${keyword}%`;
+        }
+
+        const listSql = query.getDaftarPekerjaanPenerimaanFakturPengantaran
+            .replace(/:condition/g, condition);
+
+        const countSql = query.countDaftarPekerjaanPenerimaanFakturPengantaran
+            .replace(/:condition/g, condition);
+
+        const [listData, countData] = await Promise.all([
+            db.query(listSql, {
+                replacements: bind,
+                type: db.QueryTypes.SELECT
+            }),
+            db.query(countSql, {
+                replacements: bind,
+                type: db.QueryTypes.SELECT
+            })
+        ]);
+
+        const totalData = Number(countData?.[0]?.total || 0);
+
+        return {
+            page,
+            limit,
+            total_data: totalData,
+            total_halaman: Math.ceil(totalData / limit),
+            list_data: listData || []
+        };
+
+    } catch (error) {
+        console.error(
+            'ERROR SERVICE GET DAFTAR PEKERJAAN PENERIMAAN FAKTUR PENGANTARAN:',
+            error
+        );
+        throw error;
+    }
+};
+
+exports.getDaftarPekerjaanMeneruskanFakturKeInkaso = async (params = {}) => {
+    try {
+        const page = Math.max(1, Math.trunc(Number(params.page) || 1));
+        const limit = Math.min(100, Math.max(1, Math.trunc(Number(params.limit) || 10)));
+        const offset = (page - 1) * limit;
+        const keyword = String(params.keyword || '').trim();
+
+        const bind = { limit, offset };
+        let condition = '';
+
+        // Filter cabang user
+        if (
+            ['02', '07', '03'].includes(String(params?.dataUser?.role_id || '')) &&
+            params?.dataUser?.cabang_id
+        ) {
+            condition += ' AND p.cabang = :role_cabang ';
+            bind.role_cabang = params.dataUser.cabang_id;
+        }
+
+        // Filter keyword
+        if (keyword) {
+            condition += ` AND (
+                p.no_faktur ILIKE :keyword
+                OR p.no_billing ILIKE :keyword
+                OR p.customer ILIKE :keyword
+                OR p.sales ILIKE :keyword
+                OR p.cabang ILIKE :keyword
+                OR p.document_type ILIKE :keyword
+                OR p.posting_date::text ILIKE :keyword
+                OR p.jatuh_tempo::text ILIKE :keyword
+                OR mc.name ILIKE :keyword
+                OR mr.ur_ref ILIKE :keyword
+            )`;
+
+            bind.keyword = `%${keyword}%`;
+        }
+
+        const listSql = query.getDaftarPekerjaanMeneruskanFakturKeInkaso
+            .replace(/:condition/g, condition);
+
+        const countSql = query.countDaftarPekerjaanMeneruskanFakturKeInkaso
+            .replace(/:condition/g, condition);
+
+        const [listData, countData] = await Promise.all([
+            db.query(listSql, {
+                replacements: bind,
+                type: db.QueryTypes.SELECT
+            }),
+            db.query(countSql, {
+                replacements: bind,
+                type: db.QueryTypes.SELECT
+            })
+        ]);
+
+        const totalData = Number(countData?.[0]?.total || 0);
+
+        return {
+            page,
+            limit,
+            total_data: totalData,
+            total_halaman: Math.ceil(totalData / limit),
+            list_data: listData || []
+        };
+
+    } catch (error) {
+        console.error(
+            'ERROR SERVICE GET DAFTAR PEKERJAAN MENERUSKAN FAKTUR KE INKASO:',
+            error
+        );
         throw error;
     }
 };

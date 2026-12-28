@@ -251,18 +251,6 @@ router.get(
     controller.main.getDaftarPekerjaanVerifikasiPenagihan
 );
 
-// =====================================================
-// ROUTE TASK AKTIF - ROLE SALES/PENAGIH (ROLE_ID 04)
-// Route total tetap menggunakan endpoint bersama agar
-// frontend dapat memakai satu API untuk setiap role.
-// =====================================================
-
-router.get(
-    '/getTotalDaftarPekerjaan',
-    authorization.doAuth,
-    controller.main.getTotalDaftarPekerjaan
-);
-
 router.get(
     '/getDaftarPekerjaanPenerimaanPenugasanTukarFaktur',
     authorization.doAuth,
@@ -285,6 +273,18 @@ router.get(
     '/getDaftarPekerjaanPembayaran',
     authorization.doAuth,
     controller.main.getDaftarPekerjaanPembayaran
+);
+
+router.get(
+    '/getDaftarPekerjaanPenerimaanFakturPengantaran',
+    authorization.doAuth,
+    controller.main.getDaftarPekerjaanPenerimaanFakturPengantaran
+);
+
+router.get(
+    '/getDaftarPekerjaanMeneruskanFakturKeInkaso',
+    authorization.doAuth,
+    controller.main.getDaftarPekerjaanMeneruskanFakturKeInkaso
 );
 
 module.exports = router;
