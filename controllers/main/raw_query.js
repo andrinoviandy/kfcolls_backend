@@ -24860,6 +24860,281 @@ query.summaryDataVerifikasiTukarFaktur = `
 // OFFSET :offset
 
 // `;
+// query.getDataBayarFaktur = `
+// WITH status_by_payment AS (
+//     SELECT DISTINCT ON (ds.foreign_id)
+//         ds.foreign_id AS pembayaran_id,
+//         ds.kd_status,
+//         TRUE AS has_status
+//     FROM public.d_status ds
+//     WHERE ds.kegiatan = 'PENAGIHAN'
+//     ORDER BY
+//         ds.foreign_id,
+//         ds.created_at DESC
+// ),
+
+// payment_by_billing AS (
+//     SELECT
+//         BTRIM(COALESCE(dp.no_billing, '')) AS billing_key,
+
+//         SUM(COALESCE(dp.nominal_bayar, 0)) AS total_nominal_bayar,
+
+//         SUM(
+//             CASE
+//                 WHEN sp.kd_status = 'S'
+//                 THEN COALESCE(dp.nominal_bayar, 0)
+//                 ELSE 0
+//             END
+//         ) AS total_nominal_bayar_verified,
+
+//         SUM(
+//             CASE
+//                 WHEN NOT COALESCE(sp.has_status, FALSE)
+//                 THEN COALESCE(dp.nominal_bayar, 0)
+//                 ELSE 0
+//             END
+//         ) AS total_nominal_bayar_waiting,
+
+//         SUM(
+//             CASE
+//                 WHEN COALESCE(sp.has_status, FALSE)
+//                      AND sp.kd_status <> 'S'
+//                 THEN COALESCE(dp.nominal_bayar, 0)
+//                 ELSE 0
+//             END
+//         ) AS total_nominal_bayar_unverified,
+
+//         COUNT(DISTINCT CASE
+//             WHEN sp.kd_status = 'S'
+//             THEN dp.pembayaran_id
+//         END) AS jumlah_terverifikasi,
+
+//         COUNT(DISTINCT CASE
+//             WHEN NOT COALESCE(sp.has_status, FALSE)
+//             THEN dp.pembayaran_id
+//         END) AS jumlah_menunggu_verifikasi,
+
+//         COUNT(DISTINCT CASE
+//             WHEN COALESCE(sp.has_status, FALSE)
+//                  AND sp.kd_status <> 'S'
+//             THEN dp.pembayaran_id
+//         END) AS jumlah_tidak_terverifikasi,
+
+//         SUM(
+//             CASE
+//                 WHEN sp.kd_status = 'S'
+//                  AND (
+//                     :start_date IS NULL
+//                     OR dp.tanggal_pembayaran >= CAST(:start_date AS DATE)
+//                  )
+//                  AND (
+//                     :end_date IS NULL
+//                     OR dp.tanggal_pembayaran < CAST(:end_date AS DATE) + INTERVAL '1 day'
+//                  )
+//                 THEN COALESCE(dp.nominal_bayar, 0)
+//                 ELSE 0
+//             END
+//         ) AS total_collections_bulan_ini
+
+//     FROM public.d_pembayaran dp
+//     LEFT JOIN status_by_payment sp
+//         ON sp.pembayaran_id = dp.pembayaran_id
+
+//     GROUP BY
+//         BTRIM(COALESCE(dp.no_billing, ''))
+// ),
+
+// cod_by_billing AS (
+//     SELECT
+//         BTRIM(COALESCE(dc.no_billing, '')) AS billing_key,
+//         SUM(COALESCE(dc.nominal_billing, 0)) AS total_nominal_billing,
+//         COUNT(*) AS jumlah_cod
+//     FROM public.d_cod dc
+//     GROUP BY
+//         BTRIM(COALESCE(dc.no_billing, ''))
+// ),
+
+// target_by_billing AS (
+//     SELECT
+//         BTRIM(COALESCE(mt.billing_no::TEXT, '')) AS billing_key,
+//         SUM(COALESCE(mt.target_cabang, 0)) AS total_target_bulan_ini
+//     FROM public.m_target mt
+//     WHERE
+//         (
+//             :start_date IS NULL
+//             OR mt.periode >= (
+//                 DATE_TRUNC('month', CAST(:start_date AS DATE))
+//                 + INTERVAL '1 month - 1 day'
+//             )::DATE
+//         )
+//         AND
+//         (
+//             :end_date IS NULL
+//             OR mt.periode <= (
+//                 DATE_TRUNC('month', CAST(:end_date AS DATE))
+//                 + INTERVAL '1 month - 1 day'
+//             )::DATE
+//         )
+//     GROUP BY
+//         BTRIM(COALESCE(mt.billing_no::TEXT, ''))
+// ),
+
+// base_data AS (
+//     SELECT
+//         p.piutang_id,
+//         p.no_faktur,
+//         p.no_billing,
+//         p.document_type,
+//         p.customer,
+//         mc.name AS nama_customer,
+//         p.sales,
+//         p.nama_sales,
+//         p.cabang,
+//         mr.ur_ref AS nama_cabang,
+//         p.posting_date,
+//         p.jatuh_tempo,
+//         p.dpp,
+//         p.ppn,
+//         p.pph,
+//         p.aging,
+//         p.status_piutang,
+
+//         COALESCE(p.dpp, 0) + COALESCE(p.ppn, 0) AS nominal_tagihan,
+
+//         COALESCE(pay.total_nominal_bayar_verified, 0) AS collections,
+//         COALESCE(pay.total_nominal_bayar_waiting, 0) AS collections_menunggu_verifikasi,
+//         COALESCE(pay.total_nominal_bayar_unverified, 0) AS collections_tidak_terverifikasi,
+//         COALESCE(pay.total_nominal_bayar_verified, 0) AS collections_terverifikasi,
+//         COALESCE(pay.total_collections_bulan_ini, 0) AS collections_bulan_ini,
+//         COALESCE(target_bulan_ini.total_target_bulan_ini, 0) AS target_bulan_ini,
+
+//         GREATEST(
+//             0,
+//             COALESCE(p.dpp, 0) + COALESCE(p.ppn, 0)
+//             - COALESCE(pay.total_nominal_bayar_verified, 0)
+//         ) AS saldo_piutang,
+
+//         fp.faktur_petugas_id,
+//         fp.nip AS petugas_nip,
+//         mu.nama AS petugas,
+//         fp.kd_status AS kd_status_petugas,
+
+//         CASE
+//             WHEN fp.faktur_petugas_id IS NULL
+//                 THEN 'BELUM_DITUGASKAN'
+//             ELSE 'SUDAH_DITUGASKAN'
+//         END AS status_penugasan,
+
+//         CASE
+//             WHEN fp.faktur_petugas_id IS NULL
+//                 THEN 'Belum Ditugaskan'
+//             ELSE 'Sudah Ditugaskan'
+//         END AS status_penugasan_label,
+
+//         CASE
+//             WHEN COALESCE(pay.total_nominal_bayar_verified, 0) <= 0
+//                 THEN 'BELUM_DIBAYAR'
+
+//             WHEN COALESCE(pay.total_nominal_bayar_verified, 0) <
+//                  (COALESCE(p.dpp, 0) + COALESCE(p.ppn, 0))
+//                 THEN 'PARTIAL'
+
+//             WHEN COALESCE(pay.total_nominal_bayar_verified, 0) >=
+//                  (COALESCE(p.dpp, 0) + COALESCE(p.ppn, 0))
+//                  AND (COALESCE(p.dpp, 0) + COALESCE(p.ppn, 0)) > 0
+//                 THEN 'SUDAH_DIBAYAR'
+
+//             ELSE 'BELUM_DIBAYAR'
+//         END AS status,
+
+//         CASE
+//             WHEN COALESCE(pay.total_nominal_bayar_verified, 0) <= 0
+//                 THEN 'Belum Dibayar'
+
+//             WHEN COALESCE(pay.total_nominal_bayar_verified, 0) <
+//                  (COALESCE(p.dpp, 0) + COALESCE(p.ppn, 0))
+//                 THEN 'Partial Payment'
+
+//             WHEN COALESCE(pay.total_nominal_bayar_verified, 0) >=
+//                  (COALESCE(p.dpp, 0) + COALESCE(p.ppn, 0))
+//                  AND (COALESCE(p.dpp, 0) + COALESCE(p.ppn, 0)) > 0
+//                 THEN 'Sudah Dibayar'
+
+//             ELSE 'Belum Dibayar'
+//         END AS status_label,
+
+//         cod.total_nominal_billing,
+//         pay.total_nominal_bayar,
+
+//         CASE
+//             WHEN COALESCE(pay.jumlah_terverifikasi, 0) > 0
+//                 THEN 'S'
+//             ELSE NULL
+//         END AS kd_status_verifikasi,
+
+//         CASE
+//             WHEN COALESCE(pay.jumlah_terverifikasi, 0) > 0
+//                 THEN 'VERIFIED'
+//             ELSE 'BELUM_DIVERIFIKASI'
+//         END AS status_verifikasi,
+
+//         p.created_by,
+//         p.created_at,
+//         p.updated_by,
+//         p.updated_at,
+
+//         CASE
+//             WHEN (fp.kd_status IS NOT NULL AND fp.kd_status != '')
+//                  AND fp.kd_status != 'C'
+//                 THEN 'DITERIMA'
+
+//             WHEN (fp.kd_status IS NOT NULL AND fp.kd_status != '')
+//                  AND fp.kd_status = 'C'
+//                 THEN 'DITOLAK'
+
+//             ELSE 'BELUM_DITERIMA'
+//         END AS status_verifikasi_faktur
+
+//     FROM public.d_piutang p
+
+//     LEFT JOIN public.d_faktur_petugas fp
+//         ON fp.piutang_id = p.piutang_id
+//         AND fp.kegiatan = 'PENAGIHAN'
+//         AND fp.is_active = 'Y'
+
+//     LEFT JOIN payment_by_billing pay
+//         ON pay.billing_key = BTRIM(COALESCE(p.no_billing, ''))
+
+//     LEFT JOIN cod_by_billing cod
+//         ON cod.billing_key = BTRIM(COALESCE(p.no_billing, ''))
+
+//     LEFT JOIN target_by_billing target_bulan_ini
+//         ON target_bulan_ini.billing_key = BTRIM(COALESCE(p.no_billing::TEXT, ''))
+
+//     LEFT JOIN public.m_customer mc
+//         ON mc.kode_customer = p.customer
+
+//     LEFT JOIN public.m_referensi mr
+//         ON mr.kd_ref = p.cabang
+//         AND mr.jns_ref = 'cabang_id'
+
+//     LEFT JOIN public.m_user mu
+//         ON mu.nip = fp.nip
+
+//     WHERE 1 = 1
+//         :condition
+// )
+
+// SELECT *
+// FROM base_data
+// ORDER BY
+//     posting_date DESC NULLS LAST,
+//     no_faktur DESC NULLS LAST,
+//     piutang_id DESC
+// LIMIT :limit
+// OFFSET :offset
+// `;
+
 query.getDataBayarFaktur = `
 WITH status_by_payment AS (
     SELECT DISTINCT ON (ds.foreign_id)
@@ -24871,6 +25146,36 @@ WITH status_by_payment AS (
     ORDER BY
         ds.foreign_id,
         ds.created_at DESC
+),
+
+-- =====================================================
+-- STATUS VERIFIKASI FAKTUR KEMBALI TERBARU
+-- =====================================================
+status_verifikasi_faktur_kembali AS (
+    SELECT DISTINCT ON (ds.foreign_id)
+        ds.foreign_id AS faktur_kembali_id,
+        ds.kd_status,
+        ds.keterangan
+    FROM public.d_status ds
+    WHERE ds.kegiatan = 'VERIFIKASI_FAKTUR_KEMBALI'
+    ORDER BY
+        ds.foreign_id,
+        ds.created_at DESC
+),
+
+-- =====================================================
+-- DATA FAKTUR KEMBALI AKTIF TERBARU
+-- =====================================================
+faktur_kembali_aktif AS (
+    SELECT DISTINCT ON (fk.faktur_petugas_id)
+        fk.faktur_kembali_id,
+        fk.faktur_petugas_id,
+        fk.created_at
+    FROM public.d_faktur_kembali fk
+    WHERE fk.flag_aktif = 'Y'
+    ORDER BY
+        fk.faktur_petugas_id,
+        fk.created_at DESC
 ),
 
 payment_by_billing AS (
@@ -25019,6 +25324,58 @@ base_data AS (
         mu.nama AS petugas,
         fp.kd_status AS kd_status_petugas,
 
+        -- =====================================================
+        -- VERIFIKASI FAKTUR KEMBALI
+        -- =====================================================
+        fk.faktur_kembali_id,
+
+        ds_fk.kd_status AS kd_status_verifikasi_faktur_kembali,
+
+        CASE
+            WHEN fk.faktur_kembali_id IS NULL
+                THEN 0
+
+            WHEN ds_fk.kd_status IN ('S', 'T')
+                THEN 0
+
+            ELSE 1
+        END AS proses_verifikasi_faktur_kembali,
+
+        CASE
+            WHEN fk.faktur_kembali_id IS NULL
+                THEN 'BELUM_DIAJUKAN'
+
+            WHEN ds_fk.kd_status = 'S'
+                THEN 'DISETUJUI'
+
+            WHEN ds_fk.kd_status = 'T'
+                THEN 'DITOLAK'
+
+            ELSE 'MENUNGGU_VERIFIKASI'
+        END AS status_verifikasi_faktur_kembali,
+
+        CASE
+            WHEN fk.faktur_kembali_id IS NULL
+                THEN 'Belum Diajukan'
+
+            WHEN ds_fk.kd_status = 'S'
+                THEN 'Disetujui'
+
+            WHEN ds_fk.kd_status = 'T'
+                THEN 'Ditolak'
+
+            ELSE 'Menunggu Verifikasi'
+        END AS status_verifikasi_faktur_kembali_label,
+
+        CASE
+            WHEN ds_fk.kd_status = 'T'
+                THEN ds_fk.keterangan
+            ELSE NULL
+        END AS alasan_verifikasi_faktur_kembali,
+
+        -- =====================================================
+        -- STATUS PENUGASAN
+        -- =====================================================
         CASE
             WHEN fp.faktur_petugas_id IS NULL
                 THEN 'BELUM_DITUGASKAN'
@@ -25031,6 +25388,9 @@ base_data AS (
             ELSE 'Sudah Ditugaskan'
         END AS status_penugasan_label,
 
+        -- =====================================================
+        -- STATUS PEMBAYARAN
+        -- =====================================================
         CASE
             WHEN COALESCE(pay.total_nominal_bayar_verified, 0) <= 0
                 THEN 'BELUM_DIBAYAR'
@@ -25101,6 +25461,15 @@ base_data AS (
         ON fp.piutang_id = p.piutang_id
         AND fp.kegiatan = 'PENAGIHAN'
         AND fp.is_active = 'Y'
+
+    -- =====================================================
+    -- JOIN FAKTUR KEMBALI
+    -- =====================================================
+    LEFT JOIN faktur_kembali_aktif fk
+        ON fk.faktur_petugas_id = fp.faktur_petugas_id
+
+    LEFT JOIN status_verifikasi_faktur_kembali ds_fk
+        ON ds_fk.faktur_kembali_id = fk.faktur_kembali_id
 
     LEFT JOIN payment_by_billing pay
         ON pay.billing_key = BTRIM(COALESCE(p.no_billing, ''))
@@ -46300,6 +46669,7 @@ query.countDaftarPekerjaanMeneruskanFakturKeInkaso = `
         :condition
 `;
 
+
 query.getDataVerifikasiFakturKembali = `
     SELECT
         p.piutang_id,
@@ -46320,6 +46690,9 @@ query.getDataVerifikasiFakturKembali = `
         p.aging,
         p.status_piutang,
 
+        -- =============================================
+        -- DATA FAKTUR KEMBALI
+        -- =============================================
         fk.faktur_kembali_id,
         fk.faktur_petugas_id,
         fk.kd_status AS kd_status_faktur_kembali,
@@ -46328,13 +46701,19 @@ query.getDataVerifikasiFakturKembali = `
         fk.created_by AS faktur_kembali_created_by,
         fk.created_at AS faktur_kembali_created_at,
 
+        -- =============================================
+        -- DATA PETUGAS
+        -- =============================================
         fp.nip AS petugas_nip,
         mu.nama AS petugas,
 
+        -- =============================================
+        -- DATA VERIFIKASI DARI D_STATUS
+        -- =============================================
         ds.status_id,
         ds.foreign_id AS status_foreign_id,
-        ds.kd_status AS status_history,
-        ds.keterangan AS status_keterangan,
+        ds.kd_status AS kd_status_verifikasi_faktur_kembali,
+        ds.keterangan AS alasan_verifikasi_faktur_kembali,
         ds.created_by AS status_created_by,
 
         TO_CHAR(
@@ -46344,26 +46723,22 @@ query.getDataVerifikasiFakturKembali = `
 
         mrs.ur_ref AS nama_status,
 
-        CASE
-            WHEN ds.status_id IS NULL
-                THEN 'MENUNGGU_VERIFIKASI'
-            WHEN ds.kd_status = 'S'
-                THEN 'DISETUJUI'
-            WHEN ds.kd_status = 'T'
-                THEN 'DITOLAK'
-            ELSE 'MENUNGGU_VERIFIKASI'
-        END AS status_verifikasi_faktur_kembali,
-
+        -- =============================================
+        -- LABEL STATUS VERIFIKASI
+        -- =============================================
         CASE
             WHEN ds.status_id IS NULL
                 THEN 'Menunggu Verifikasi'
             WHEN ds.kd_status = 'S'
-                THEN 'Setuju'
+                THEN 'Disetujui'
             WHEN ds.kd_status = 'T'
                 THEN 'Ditolak'
             ELSE 'Menunggu Verifikasi'
         END AS status_verifikasi_label,
 
+        -- =============================================
+        -- DATA AUDIT
+        -- =============================================
         fk.created_by,
         p.created_at,
         p.updated_by,
@@ -46371,7 +46746,9 @@ query.getDataVerifikasiFakturKembali = `
 
     FROM public.d_piutang p
 
-    -- DATA FAKTUR KEMBALI TERAKHIR
+    -- =============================================
+    -- FAKTUR KEMBALI TERAKHIR
+    -- =============================================
     INNER JOIN LATERAL (
         SELECT
             fk.faktur_kembali_id,
@@ -46395,13 +46772,17 @@ query.getDataVerifikasiFakturKembali = `
         LIMIT 1
     ) fk ON TRUE
 
-    -- DATA PETUGAS
+    -- =============================================
+    -- DATA PETUGAS FAKTUR
+    -- =============================================
     INNER JOIN public.d_faktur_petugas fp
       ON fp.faktur_petugas_id = fk.faktur_petugas_id
      AND fp.piutang_id = p.piutang_id
      AND fp.is_active = 'Y'
 
-    -- RIWAYAT VERIFIKASI TERAKHIR
+    -- =============================================
+    -- STATUS VERIFIKASI TERAKHIR DARI D_STATUS
+    -- =============================================
     LEFT JOIN LATERAL (
         SELECT
             ds.status_id,
@@ -46415,24 +46796,36 @@ query.getDataVerifikasiFakturKembali = `
             ds.updated_at
         FROM public.d_status ds
         WHERE ds.foreign_id = fk.faktur_kembali_id
-          AND ds.kegiatan = 'FAKTUR_KEMBALI'
+          AND ds.kegiatan = 'VERIFIKASI_FAKTUR_KEMBALI'
         ORDER BY
             ds.created_at DESC NULLS LAST,
             ds.status_id DESC
         LIMIT 1
     ) ds ON TRUE
 
+    -- =============================================
+    -- MASTER CUSTOMER
+    -- =============================================
     LEFT JOIN public.m_customer mc
       ON mc.kode_customer = p.customer
 
+    -- =============================================
+    -- MASTER CABANG
+    -- =============================================
     LEFT JOIN public.m_referensi mr
       ON mr.kd_ref = p.cabang
      AND mr.jns_ref = 'cabang_id'
 
+    -- =============================================
+    -- MASTER STATUS
+    -- =============================================
     LEFT JOIN public.m_referensi mrs
       ON mrs.kd_ref = ds.kd_status
      AND mrs.jns_ref = 'kd_status'
 
+    -- =============================================
+    -- MASTER USER
+    -- =============================================
     LEFT JOIN public.m_user mu
       ON mu.nip = fp.nip
 
@@ -46448,6 +46841,7 @@ query.getDataVerifikasiFakturKembali = `
     LIMIT :limit
     OFFSET :offset
 `;
+
 
 query.countDataVerifikasiFakturKembali = `
     SELECT
@@ -46487,7 +46881,7 @@ query.countDataVerifikasiFakturKembali = `
             ds.kd_status
         FROM public.d_status ds
         WHERE ds.foreign_id = fk.faktur_kembali_id
-          AND ds.kegiatan = 'FAKTUR_KEMBALI'
+          AND ds.kegiatan = 'VERIFIKASI_FAKTUR_KEMBALI'
         ORDER BY
             ds.created_at DESC NULLS LAST,
             ds.status_id DESC
@@ -46558,7 +46952,7 @@ query.summaryDataVerifikasiFakturKembali = `
             ds.kd_status
         FROM public.d_status ds
         WHERE ds.foreign_id = fk.faktur_kembali_id
-          AND ds.kegiatan = 'FAKTUR_KEMBALI'
+          AND ds.kegiatan = 'VERIFIKASI_FAKTUR_KEMBALI'
         ORDER BY
             ds.created_at DESC NULLS LAST,
             ds.status_id DESC

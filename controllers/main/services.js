@@ -7039,6 +7039,20 @@ exports.insertFakturKembaliNew = async (payload) => {
         ];
 
         // Siapkan data untuk insert
+        const [affectedRows, updatedData] = await model.d_faktur_kembali.update(
+            {
+                flag_aktif: 'T',
+            },
+            {
+                where: {
+                    faktur_petugas_id: {
+                        [Op.in]: fakturPetugasIds,
+                    },
+                },
+                returning: true,
+            }
+        );
+
         const dataInsert = fakturPetugasIds.map((id) => ({
             faktur_petugas_id: id,
             kd_status: payload?.kd_status || 'K',
@@ -7048,6 +7062,12 @@ exports.insertFakturKembaliNew = async (payload) => {
             created_at: new Date()
         }));
 
+        await model.d_faktur_kembali.update(
+            dataInsert,
+            {
+                returning: true
+            }
+        );
         // Insert ke d_faktur_kembali
         const result = await model.d_faktur_kembali.bulkCreate(
             dataInsert,
@@ -20641,7 +20661,7 @@ exports.getDataVerifikasiFakturKembali = async (params = {}) => {
         if (status !== 'ALL') {
             const allowedStatus = [
                 'MENUNGGU_VERIFIKASI',
-                'DISETUJUI',
+                'DITERIMA',
                 'DITOLAK'
             ];
 
@@ -20655,7 +20675,7 @@ exports.getDataVerifikasiFakturKembali = async (params = {}) => {
                 condition += `
                     AND ds.status_id IS NULL
                 `;
-            } else if (status === 'DISETUJUI') {
+            } else if (status === 'DITERIMA') {
                 condition += `
                     AND ds.kd_status = 'S'
                 `;
