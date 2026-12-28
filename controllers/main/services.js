@@ -150,7 +150,7 @@ exports.getReferensiByJenis = async (jns_ref, keyword, cabang_id, dataUser) => {
     //     }
     // }
     if (
-        ['02', '07', '03', '04'].includes(
+        ['02', '08', '07', '03', '04'].includes(
             String(dataUser?.role_id || '')
         ) && ['cabang_id', 'cabang'].includes(jns_ref)
     ) {
@@ -3381,7 +3381,7 @@ exports.getDataKreasiFaktur = async (params = {}) => {
 
         // FILTER CABANG BERDASARKAN ROLE
         if (
-            ['02', '07', '03'].includes(
+            ['02', '08', '07', '03'].includes(
                 String(params?.dataUser?.role_id || '')
             )
         ) {
@@ -4871,7 +4871,7 @@ exports.getListDataCod = async ({
         // FILTER CABANG UNTUK ROLE 02 DAN 03
         const roleId = String(dataUser?.role_id || '');
 
-        if (['02', '07', '03'].includes(roleId)) {
+        if (['02', '08', '07', '03'].includes(roleId)) {
             condition += `
                 AND cod.cabang_id = :role_cabang
             `;
@@ -5315,7 +5315,7 @@ exports.updateFakturPetugas = async (payload, transaction) => {
 
 //         // FILTER CABANG BERDASARKAN ROLE
 //         if (
-//             ['02', '07', '03'].includes(
+//             ['02', '08', '07', '03'].includes(
 //                 String(params?.dataUser?.role_id || '')
 //             )
 //         ) {
@@ -5633,7 +5633,7 @@ exports.getDataFakturPetugas = async (params = {}) => {
 
         // FILTER CABANG BERDASARKAN ROLE
         if (
-            ['02', '07', '03'].includes(
+            ['02', '08', '07', '03'].includes(
                 String(params?.dataUser?.role_id || '')
             )
         ) {
@@ -6231,7 +6231,7 @@ exports.getDataVerifikasiTukarFaktur = async (params = {}) => {
 
         // FILTER CABANG BERDASARKAN ROLE
         if (
-            ['02', '07', '03'].includes(
+            ['02', '08', '07', '03'].includes(
                 String(params?.dataUser?.role_id || '')
             )
         ) {
@@ -6497,12 +6497,12 @@ exports.getDataVerifikasiPembayaran = async (params = {}) => {
         // =====================================================
         const roleId = String(params?.dataUser?.role_id || '');
 
-        if (['02', '07', '03'].includes(roleId)) {
+        if (['02', '08', '07', '03'].includes(roleId)) {
             condition += `
                 AND p.cabang = :role_cabang
             `;
 
-            if (['02', '07'].includes(roleId)) {
+            if (['02', '08', '07'].includes(roleId)) {
                 condition += `
                     AND dp.metode_pembayaran = 'BIAYA_LAIN'
                 `;
@@ -9314,7 +9314,7 @@ exports.verifikasiTukarFaktur = async (
 //         if (['05', '04'].includes(params?.dataUser?.role_id)) {
 //             condition += ` AND p.cabang = '${params?.dataUser?.cabang_id}' AND mu.nip = '${params?.dataUser?.nip}' `;
 //         }
-//         if (['02', '07', '03'].includes(params?.dataUser?.role_id)) {
+//         if (['02', '08', '07', '03'].includes(params?.dataUser?.role_id)) {
 //             condition += ` AND p.cabang = '${params?.dataUser?.cabang_id}' `;
 //         }
 //         /*
@@ -9984,12 +9984,12 @@ exports.verifikasiTukarFaktur = async (
 
 //             bind.role_cabang = params?.dataUser?.cabang_id;
 //             bind.role_nip = params?.dataUser?.nip;
-//         } else if (['02', '07', '03'].includes(roleId)) {
+//         } else if (['02', '08', '07', '03'].includes(roleId)) {
 //             condition += `
 //                 AND p.cabang = :role_cabang
 //             `;
 
-//             if (['02', '07'].includes(roleId)) {
+//             if (['02', '08', '07'].includes(roleId)) {
 //                 condition += `
 //                     AND EXISTS (SELECT 1 FROM d_pembayaran dpp where dpp.no_billing = p.no_billing AND dpp.metode_pembayaran = 'BIAYA_LAIN')
 //                 `;
@@ -10502,12 +10502,12 @@ exports.getDataBayarFaktur = async (params = {}) => {
 
             bind.role_cabang = params?.dataUser?.cabang_id;
             bind.role_nip = params?.dataUser?.nip;
-        } else if (['02', '07', '03'].includes(roleId)) {
+        } else if (['02', '08', '07', '03'].includes(roleId)) {
             condition += `
                 AND p.cabang = :role_cabang
             `;
 
-            // if (['02', '07'].includes(roleId)) {
+            // if (['02', '08', '07'].includes(roleId)) {
             //     condition += `
             //         AND EXISTS (SELECT 1 FROM d_pembayaran dpp where dpp.no_billing = p.no_billing AND dpp.metode_pembayaran = 'BIAYA_LAIN')
             //     `;
@@ -12050,7 +12050,7 @@ exports.getMonitoringPenugasan = async (params = {}) => {
         }
 
         if (
-            ['02', '07', '03', '04'].includes(
+            ['02', '08', '07', '03', '04'].includes(
                 String(params?.dataUser?.role_id || '')
             )
         ) {
@@ -13206,7 +13206,7 @@ exports.getDataKonfirmasiPiutang = async (params = {}) => {
         }
 
         if (
-            ['02', '07', '03'].includes(
+            ['02', '08', '07', '03'].includes(
                 String(params?.dataUser?.role_id || '')
             )
         ) {
@@ -13577,7 +13577,7 @@ exports.getDataPenerimaanLain = async (params) => {
 //         // FILTER ROLE CABANG
 //         const roleId = String(params?.dataUser?.role_id || '');
 
-//         if (['02', '07', '03'].includes(roleId)) {
+//         if (['02', '08', '07', '03'].includes(roleId)) {
 //             condition += ` AND p.cabang = :role_cabang `;
 //             filterBind.role_cabang = params?.dataUser?.cabang_id;
 //         }
@@ -13831,7 +13831,7 @@ exports.getDataLaporan = async (params) => {
         // =============================================
         const roleId = String(params?.dataUser?.role_id || '');
 
-        if (['02', '07', '03'].includes(roleId)) {
+        if (['02', '08', '07', '03'].includes(roleId)) {
             condition += ` AND p.cabang = :role_cabang `;
             filterBind.role_cabang = params?.dataUser?.cabang_id;
         }
@@ -15816,7 +15816,7 @@ const getValues = (params, ...keys) => {
 const prepareFilters = (params = {}) => {
     const roleId = String(params?.dataUser?.role_id || '').trim();
 
-    const isRoleCabang = ['02', '07', '03', '04'].includes(roleId);
+    const isRoleCabang = ['02', '08', '07', '03', '04'].includes(roleId);
 
     const cabang = isRoleCabang
         ? getValues(params.dataUser, 'cabang_id')
@@ -16249,7 +16249,7 @@ exports.getTrendPencairanPiutang = async (params) => {
 //         // =====================================================
 //         const roleId = String(params?.dataUser?.role_id || '').trim();
 
-//         const roleCabangEnabled = ['02', '07', '03', '04'].includes(roleId);
+//         const roleCabangEnabled = ['02', '08', '07', '03', '04'].includes(roleId);
 
 //         const roleCabang = roleCabangEnabled
 //             ? params?.dataUser?.cabang_id || null
@@ -16385,7 +16385,7 @@ exports.getTrendPencairanPiutang = async (params) => {
 //         // FILTER CABANG BERDASARKAN ROLE
 //         // =====================================================
 //         const roleId = String(params?.dataUser?.role_id || '').trim();
-//         const roleCabangEnabled = ['02', '07', '03', '04'].includes(roleId);
+//         const roleCabangEnabled = ['02', '08', '07', '03', '04'].includes(roleId);
 
 //         const roleCabang = roleCabangEnabled
 //             ? params?.dataUser?.cabang_id || null
@@ -16545,7 +16545,7 @@ exports.getDashboardCard1 = async (params = {}) => {
         // FILTER CABANG BERDASARKAN ROLE
         // =====================================================
         const roleId = String(params?.dataUser?.role_id || '').trim();
-        const roleCabangEnabled = ['02', '07', '03', '04'].includes(roleId);
+        const roleCabangEnabled = ['02', '08', '07', '03', '04'].includes(roleId);
 
         const roleCabang = roleCabangEnabled
             ? params?.dataUser?.cabang_id || null
@@ -16705,7 +16705,7 @@ exports.getDashboardCard1 = async (params = {}) => {
         // FILTER CABANG BERDASARKAN ROLE
         // =====================================================
         const roleId = String(params?.dataUser?.role_id || '').trim();
-        const roleCabangEnabled = ['02', '07', '03', '04'].includes(roleId);
+        const roleCabangEnabled = ['02', '08', '07', '03', '04'].includes(roleId);
 
         const roleCabang = roleCabangEnabled
             ? params?.dataUser?.cabang_id || null
@@ -18163,7 +18163,7 @@ exports.getProdukDashboard = async (params) => {
 //             !cabang.some((item) => item.toUpperCase() === 'ALL')
 //         ) {
 //             if (
-//                 ['02', '07', '03', '04'].includes(
+//                 ['02', '08', '07', '03', '04'].includes(
 //                     String(params?.dataUser?.role_id || '')
 //                 )
 //             ) {
@@ -18176,7 +18176,7 @@ exports.getProdukDashboard = async (params) => {
 //         }
 
 //         if (
-//             ['02', '07', '03', '04'].includes(
+//             ['02', '08', '07', '03', '04'].includes(
 //                 String(params?.dataUser?.role_id || '')
 //             ) && cabang.length === 0
 //         ) {
@@ -18315,7 +18315,7 @@ exports.getSaldoAkhirJatuhTempoDashboard = async (params) => {
             !cabang.some((item) => item.toUpperCase() === 'ALL')
         ) {
             if (
-                ['02', '07', '03', '04'].includes(
+                ['02', '08', '07', '03', '04'].includes(
                     String(params?.dataUser?.role_id || '')
                 )
             ) {
@@ -18328,7 +18328,7 @@ exports.getSaldoAkhirJatuhTempoDashboard = async (params) => {
         }
 
         if (
-            ['02', '07', '03', '04'].includes(
+            ['02', '08', '07', '03', '04'].includes(
                 String(params?.dataUser?.role_id || '')
             ) && cabang.length === 0
         ) {
@@ -18588,7 +18588,7 @@ exports.getAgingPiutangDashboard = async (params) => {
             !cabang.some((item) => item.toUpperCase() === 'ALL')
         ) {
             if (
-                ['02', '07', '03', '04'].includes(
+                ['02', '08', '07', '03', '04'].includes(
                     String(params?.dataUser?.role_id || '')
                 )
             ) {
@@ -18601,7 +18601,7 @@ exports.getAgingPiutangDashboard = async (params) => {
         }
 
         if (
-            ['02', '07', '03', '04'].includes(
+            ['02', '08', '07', '03', '04'].includes(
                 String(params?.dataUser?.role_id || '')
             ) && cabang.length === 0
         ) {
@@ -19437,7 +19437,7 @@ exports.getTotalDaftarPekerjaan = async (params = {}) => {
         let branchCondition = '';
 
         if (
-            ['02', '07', '03'].includes(String(params?.dataUser?.role_id || '')) &&
+            ['02', '08', '07', '03'].includes(String(params?.dataUser?.role_id || '')) &&
             params?.dataUser?.cabang_id
         ) {
             branchCondition = ' AND p.cabang = :role_cabang ';
@@ -19534,7 +19534,7 @@ exports.getDaftarPekerjaanPenugasanTukarFaktur = async (params = {}) => {
         const bind = { limit, offset };
         let condition = '';
 
-        if (['02', '07', '03'].includes(String(params?.dataUser?.role_id || '')) && params?.dataUser?.cabang_id) {
+        if (['02', '08', '07', '03'].includes(String(params?.dataUser?.role_id || '')) && params?.dataUser?.cabang_id) {
             condition += ' AND p.cabang = :role_cabang ';
             bind.role_cabang = params.dataUser.cabang_id;
         }
@@ -19588,7 +19588,7 @@ exports.getDaftarPekerjaanPenugasanPenagihan = async (params = {}) => {
         const bind = { limit, offset };
         let condition = '';
 
-        if (['02', '07', '03'].includes(String(params?.dataUser?.role_id || '')) && params?.dataUser?.cabang_id) {
+        if (['02', '08', '07', '03'].includes(String(params?.dataUser?.role_id || '')) && params?.dataUser?.cabang_id) {
             condition += ' AND p.cabang = :role_cabang ';
             bind.role_cabang = params.dataUser.cabang_id;
         }
@@ -19642,7 +19642,7 @@ exports.getDaftarPekerjaanVerifikasiTukarFaktur = async (params = {}) => {
         const bind = { limit, offset };
         let condition = '';
 
-        if (['02', '07', '03'].includes(String(params?.dataUser?.role_id || '')) && params?.dataUser?.cabang_id) {
+        if (['02', '08', '07', '03'].includes(String(params?.dataUser?.role_id || '')) && params?.dataUser?.cabang_id) {
             condition += ' AND p.cabang = :role_cabang ';
             bind.role_cabang = params.dataUser.cabang_id;
         }
@@ -19696,7 +19696,7 @@ exports.getDaftarPekerjaanVerifikasiPenagihan = async (params = {}) => {
         const bind = { limit, offset };
         let condition = '';
 
-        if (['02', '07', '03'].includes(String(params?.dataUser?.role_id || '')) && params?.dataUser?.cabang_id) {
+        if (['02', '08', '07', '03'].includes(String(params?.dataUser?.role_id || '')) && params?.dataUser?.cabang_id) {
             condition += ' AND p.cabang = :role_cabang ';
             bind.role_cabang = params.dataUser.cabang_id;
         }
@@ -19930,7 +19930,7 @@ exports.getDaftarPekerjaanPenerimaanFakturPengantaran = async (params = {}) => {
 
         // Filter cabang user
         if (
-            ['02', '07', '03'].includes(String(params?.dataUser?.role_id || '')) &&
+            ['02', '08', '07', '03'].includes(String(params?.dataUser?.role_id || '')) &&
             params?.dataUser?.cabang_id
         ) {
             condition += ' AND p.cabang = :role_cabang ';
@@ -20003,7 +20003,7 @@ exports.getDaftarPekerjaanMeneruskanFakturKeInkaso = async (params = {}) => {
 
         // Filter cabang user
         if (
-            ['02', '07', '03'].includes(String(params?.dataUser?.role_id || '')) &&
+            ['02', '08', '07', '03'].includes(String(params?.dataUser?.role_id || '')) &&
             params?.dataUser?.cabang_id
         ) {
             condition += ' AND p.cabang = :role_cabang ';
