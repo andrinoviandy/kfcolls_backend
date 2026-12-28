@@ -38,5 +38,6 @@ model.k_konfirmasi = n2n.K_KONFIRMASI
 model.m_target = n2n.M_TARGET
 model.d_dwh = n2n.D_DWH
 model.m_customer = n2n.M_CUSTOMER
+model.d_faktur_kembali = n2n.D_FAKTUR_KEMBALI
 
 module.exports = model

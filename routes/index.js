@@ -194,12 +194,14 @@ router.post('/insertTukarFaktur', authorization.doAuth, controller.main.insertTu
 router.post('/insertBayarFaktur', authorization.doAuth, controller.main.insertBayarFaktur)
 router.post('/insertPenerimaanLain', authorization.doAuth, controller.main.insertPenerimaanLain)
 router.post('/verifikasiTukarFaktur', authorization.doAuth, controller.main.verifikasiTukarFaktur)
+router.post('/verifikasiFakturKembali', authorization.doAuth, controller.main.verifikasiFakturKembali)
 router.post('/verifikasiBayarFaktur', authorization.doAuth, controller.main.verifikasiBayarFaktur)
 router.post('/konfirmasiPiutang', authorization.doAuth, controller.main.konfirmasiPiutang)
 router.post('/konfirmasiCustomer', controller.main.konfirmasiCustomer)
 router.post('/alokasiPenerimaanLain', authorization.doAuth, controller.main.alokasiPenerimaanLain)
 router.post('/terimaFaktur', authorization.doAuth, controller.main.terimaFaktur)
 router.post('/insertFakturKembali', authorization.doAuth, controller.main.insertFakturKembali)
+router.post('/insertFakturKembaliNew', authorization.doAuth, controller.main.insertFakturKembaliNew)
 
 // UPDATE DATA
 router.put('/editPelanggan', authorization.doAuth, controller.main.editPelanggan)
@@ -285,6 +287,12 @@ router.get(
     '/getDaftarPekerjaanMeneruskanFakturKeInkaso',
     authorization.doAuth,
     controller.main.getDaftarPekerjaanMeneruskanFakturKeInkaso
+);
+
+router.get(
+    '/getDataVerifikasiFakturKembali',
+    authorization.doAuth,
+    controller.main.getDataVerifikasiFakturKembali
 );
 
 module.exports = router;

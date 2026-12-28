@@ -22563,6 +22563,163 @@ query.summaryDataFakturPetugas = `
         :condition
 `;
 
+// query.getDataTukarFaktur = `
+//     SELECT
+//         p.piutang_id,
+//         p.no_faktur,
+//         p.no_billing,
+//         p.document_type,
+//         p.customer,
+//         mc.name AS nama_customer,
+//         p.sales,
+//         p.nama_sales,
+//         p.cabang,
+//         mr.ur_ref AS nama_cabang,
+//         p.posting_date,
+//         p.jatuh_tempo,
+//         p.dpp,
+//         p.ppn,
+//         p.pph,
+//         p.aging,
+//         p.status_piutang,
+
+//         tf.tukar_faktur_id,
+//         CONCAT('${LINK_DOK}', tf.files) AS files,
+//         tf.created_by AS tukar_faktur_created_by,
+//         tf.created_at AS tukar_faktur_created_at,
+//         tf.updated_by AS tukar_faktur_updated_by,
+//         tf.updated_at AS tukar_faktur_updated_at,
+
+//         CASE
+//             WHEN tf.tukar_faktur_id IS NOT NULL
+//                 THEN 'SUDAH_DITUKAR'
+//             ELSE 'BELUM_DITUKAR'
+//         END AS status_tukar_faktur,
+
+//         CASE
+//             WHEN tf.tukar_faktur_id IS NULL
+//                 THEN NULL
+//             WHEN tf.kd_status IS NULL
+//                 THEN 'MENUNGGU_VERIFIKASI'
+//             WHEN tf.kd_status = 'S'
+//                 THEN 'DITERIMA'
+//             WHEN tf.kd_status = 'T'
+//                 THEN 'DITOLAK'
+//             ELSE 'MENUNGGU_VERIFIKASI'
+//         END AS status_verifikasi_tukar,
+
+//         CASE
+//             WHEN (fp.kd_status IS NOT NULL AND fp.kd_status != '') AND fp.kd_status != 'C'
+//                 THEN 'DITERIMA'
+//             WHEN (fp.kd_status IS NOT NULL AND fp.kd_status != '') AND fp.kd_status = 'C'
+//                 THEN 'DITOLAK'
+//             ELSE 'BELUM_DITERIMA'
+//         END AS status_verifikasi_faktur,
+
+//         tf.kd_status AS kd_status_verifikasi,
+
+//         ds.status_id,
+//         ds.foreign_id AS status_foreign_id,
+//         ds.kegiatan AS status_kegiatan,
+//         ds.kd_status AS status_history,
+
+//         TO_CHAR(
+//             ds.created_at,
+//             'DD/MM/YYYY HH24:MI:SS'
+//         ) AS tanggal_verifikasi,
+
+//         ds.keterangan AS status_keterangan,
+//         ds.created_by AS status_created_by,
+//         ds.updated_by AS status_updated_by,
+//         ds.updated_at AS status_updated_at,
+
+//         p.created_by,
+//         p.created_at,
+//         p.updated_by,
+//         p.updated_at,
+
+//         fp.faktur_petugas_id,
+//         fp.nip AS nip_petugas,
+//         mu.nama AS petugas,
+
+//         tf.latitude,
+//         tf.longitude,
+//         tf.accuracy,
+//         tf.captured_at
+
+//     FROM public.d_piutang p
+
+//     -- DATA TUKAR FAKTUR TERAKHIR
+//     LEFT JOIN LATERAL (
+//         SELECT
+//             tf.tukar_faktur_id,
+//             tf.piutang_id,
+//             tf.files,
+//             tf.created_by,
+//             tf.created_at,
+//             tf.updated_by,
+//             tf.updated_at,
+//             tf.latitude,
+//             tf.longitude,
+//             tf.accuracy,
+//             tf.captured_at,
+//             tf.kd_status
+//         FROM public.d_tukar_faktur tf
+//         WHERE tf.piutang_id = p.piutang_id and tf.flag_aktif = 'Y'
+//         ORDER BY
+//             tf.created_at DESC NULLS LAST,
+//             tf.tukar_faktur_id DESC
+//         LIMIT 1
+//     ) tf ON TRUE
+
+//     LEFT JOIN public.m_customer mc
+//       ON mc.kode_customer = p.customer
+
+//     LEFT JOIN public.m_referensi mr
+//       ON mr.kd_ref = p.cabang
+//      AND mr.jns_ref = 'cabang_id'
+
+//     -- PENUGASAN AKTIF TUKAR FAKTUR
+//     INNER JOIN public.d_faktur_petugas fp
+//       ON fp.piutang_id = p.piutang_id
+//      AND fp.kegiatan = 'TUKAR_FAKTUR'
+//      AND fp.is_active = 'Y'
+
+//     -- HISTORY VERIFIKASI TERAKHIR
+//     LEFT JOIN LATERAL (
+//         SELECT
+//             ds.status_id,
+//             ds.foreign_id,
+//             ds.kegiatan,
+//             ds.kd_status,
+//             ds.keterangan,
+//             ds.created_by,
+//             ds.created_at,
+//             ds.updated_by,
+//             ds.updated_at
+//         FROM public.d_status ds
+//         WHERE ds.foreign_id = tf.tukar_faktur_id
+//           AND ds.kegiatan = 'TUKAR_FAKTUR'
+//         ORDER BY
+//             ds.created_at DESC NULLS LAST,
+//             ds.status_id DESC
+//         LIMIT 1
+//     ) ds ON TRUE
+
+//     LEFT JOIN public.m_user mu
+//       ON mu.nip = fp.nip
+
+//     WHERE p.diteruskan_ke_inkaso = '1'
+//         :condition
+
+//     ORDER BY
+//         p.posting_date DESC NULLS LAST,
+//         p.no_faktur DESC NULLS LAST,
+//         p.piutang_id DESC
+
+//     LIMIT :limit
+//     OFFSET :offset
+// `;
 query.getDataTukarFaktur = `
     SELECT
         p.piutang_id,
@@ -22582,6 +22739,10 @@ query.getDataTukarFaktur = `
         p.pph,
         p.aging,
         p.status_piutang,
+
+        -- =====================================================
+        -- DATA TUKAR FAKTUR
+        -- =====================================================
 
         tf.tukar_faktur_id,
         CONCAT('${LINK_DOK}', tf.files) AS files,
@@ -22608,15 +22769,105 @@ query.getDataTukarFaktur = `
             ELSE 'MENUNGGU_VERIFIKASI'
         END AS status_verifikasi_tukar,
 
+        -- =====================================================
+        -- STATUS VERIFIKASI FAKTUR OLEH PETUGAS
+        -- =====================================================
+
         CASE
-            WHEN (fp.kd_status IS NOT NULL AND fp.kd_status != '') AND fp.kd_status != 'C'
+            WHEN (
+                fp.kd_status IS NOT NULL
+                AND fp.kd_status != ''
+            ) AND fp.kd_status != 'C'
                 THEN 'DITERIMA'
-            WHEN (fp.kd_status IS NOT NULL AND fp.kd_status != '') AND fp.kd_status = 'C'
+            WHEN (
+                fp.kd_status IS NOT NULL
+                AND fp.kd_status != ''
+            ) AND fp.kd_status = 'C'
                 THEN 'DITOLAK'
             ELSE 'BELUM_DITERIMA'
         END AS status_verifikasi_faktur,
 
         tf.kd_status AS kd_status_verifikasi,
+
+        -- =====================================================
+        -- DATA FAKTUR KEMBALI
+        -- =====================================================
+
+        fk.faktur_kembali_id,
+        fk.alasan_pengembalian,
+        fk.flag_aktif AS flag_aktif_faktur_kembali,
+        fk.created_by AS faktur_kembali_created_by,
+        fk.created_at AS faktur_kembali_created_at,
+
+        -- STATUS VERIFIKASI FAKTUR KEMBALI
+        CASE
+            WHEN fk.faktur_kembali_id IS NULL
+                THEN NULL
+            WHEN ds_fk.status_id IS NULL
+                THEN 'MENUNGGU_VERIFIKASI'
+            WHEN ds_fk.kd_status = 'S'
+                THEN 'DISETUJUI'
+            WHEN ds_fk.kd_status = 'T'
+                THEN 'DITOLAK'
+            ELSE 'MENUNGGU_VERIFIKASI'
+        END AS status_verifikasi_faktur_kembali,
+
+        -- LABEL STATUS VERIFIKASI FAKTUR KEMBALI
+        CASE
+            WHEN fk.faktur_kembali_id IS NULL
+                THEN NULL
+            WHEN ds_fk.status_id IS NULL
+                THEN 'Menunggu Verifikasi'
+            WHEN ds_fk.kd_status = 'S'
+                THEN 'Setuju'
+            WHEN ds_fk.kd_status = 'T'
+                THEN 'Ditolak'
+            ELSE 'Menunggu Verifikasi'
+        END AS status_verifikasi_faktur_kembali_label,
+
+        -- PROSES VERIFIKASI
+        CASE
+            WHEN fk.faktur_kembali_id IS NULL
+                THEN 0
+            WHEN ds_fk.status_id IS NULL
+                THEN 1
+            WHEN ds_fk.kd_status IN ('S', 'T')
+                THEN 0
+            ELSE 1
+        END AS proses_verifikasi_faktur_kembali,
+
+        -- ALASAN PENOLAKAN DARI INKASO
+        CASE
+            WHEN ds_fk.kd_status = 'T'
+                THEN ds_fk.keterangan
+            ELSE NULL
+        END AS alasan_verifikasi_faktur_kembali,
+
+        -- TANGGAL VERIFIKASI FAKTUR KEMBALI
+        TO_CHAR(
+            ds_fk.created_at,
+            'DD/MM/YYYY HH24:MI:SS'
+        ) AS tanggal_verifikasi_faktur_kembali,
+        
+        CASE
+            WHEN fk.faktur_kembali_id IS NULL
+                THEN NULL
+            WHEN ds_fk.status_id IS NULL
+                THEN 'MENUNGGU_VERIFIKASI'
+            WHEN ds_fk.kd_status = 'S'
+                THEN 'DISETUJUI'
+            WHEN ds_fk.kd_status = 'T'
+                THEN 'DITOLAK'
+            ELSE 'MENUNGGU_VERIFIKASI'
+        END AS status_verifikasi_faktur_kembali,
+
+        ds_fk.kd_status AS kd_status_verifikasi_faktur_kembali,
+
+        ds_fk.created_by AS verifikasi_faktur_kembali_created_by,
+
+        -- =====================================================
+        -- HISTORY VERIFIKASI TUKAR FAKTUR
+        -- =====================================================
 
         ds.status_id,
         ds.foreign_id AS status_foreign_id,
@@ -22633,14 +22884,26 @@ query.getDataTukarFaktur = `
         ds.updated_by AS status_updated_by,
         ds.updated_at AS status_updated_at,
 
+        -- =====================================================
+        -- DATA UTAMA
+        -- =====================================================
+
         p.created_by,
         p.created_at,
         p.updated_by,
         p.updated_at,
 
+        -- =====================================================
+        -- DATA PETUGAS
+        -- =====================================================
+
         fp.faktur_petugas_id,
         fp.nip AS nip_petugas,
         mu.nama AS petugas,
+
+        -- =====================================================
+        -- LOKASI TUKAR FAKTUR
+        -- =====================================================
 
         tf.latitude,
         tf.longitude,
@@ -22649,7 +22912,10 @@ query.getDataTukarFaktur = `
 
     FROM public.d_piutang p
 
+    -- =====================================================
     -- DATA TUKAR FAKTUR TERAKHIR
+    -- =====================================================
+
     LEFT JOIN LATERAL (
         SELECT
             tf.tukar_faktur_id,
@@ -22665,27 +22931,64 @@ query.getDataTukarFaktur = `
             tf.captured_at,
             tf.kd_status
         FROM public.d_tukar_faktur tf
-        WHERE tf.piutang_id = p.piutang_id and tf.flag_aktif = 'Y'
+        WHERE tf.piutang_id = p.piutang_id
+          AND tf.flag_aktif = 'Y'
         ORDER BY
             tf.created_at DESC NULLS LAST,
             tf.tukar_faktur_id DESC
         LIMIT 1
     ) tf ON TRUE
 
+    -- =====================================================
+    -- MASTER CUSTOMER
+    -- =====================================================
+
     LEFT JOIN public.m_customer mc
       ON mc.kode_customer = p.customer
+
+    -- =====================================================
+    -- MASTER CABANG
+    -- =====================================================
 
     LEFT JOIN public.m_referensi mr
       ON mr.kd_ref = p.cabang
      AND mr.jns_ref = 'cabang_id'
 
+    -- =====================================================
     -- PENUGASAN AKTIF TUKAR FAKTUR
+    -- =====================================================
+
     INNER JOIN public.d_faktur_petugas fp
       ON fp.piutang_id = p.piutang_id
      AND fp.kegiatan = 'TUKAR_FAKTUR'
      AND fp.is_active = 'Y'
 
-    -- HISTORY VERIFIKASI TERAKHIR
+    -- =====================================================
+    -- DATA FAKTUR KEMBALI TERAKHIR
+    -- =====================================================
+
+    LEFT JOIN LATERAL (
+        SELECT
+            fk.faktur_kembali_id,
+            fk.faktur_petugas_id,
+            fk.kd_status,
+            fk.alasan_pengembalian,
+            fk.flag_aktif,
+            fk.created_by,
+            fk.created_at
+        FROM public.d_faktur_kembali fk
+        WHERE fk.faktur_petugas_id = fp.faktur_petugas_id
+          AND fk.flag_aktif = 'Y'
+        ORDER BY
+            fk.created_at DESC NULLS LAST,
+            fk.faktur_kembali_id DESC
+        LIMIT 1
+    ) fk ON TRUE
+
+    -- =====================================================
+    -- HISTORY VERIFIKASI TUKAR FAKTUR TERAKHIR
+    -- =====================================================
+
     LEFT JOIN LATERAL (
         SELECT
             ds.status_id,
@@ -22706,6 +23009,34 @@ query.getDataTukarFaktur = `
         LIMIT 1
     ) ds ON TRUE
 
+    -- =====================================================
+    -- HISTORY VERIFIKASI FAKTUR KEMBALI TERAKHIR
+    -- =====================================================
+
+    LEFT JOIN LATERAL (
+        SELECT
+            ds.status_id,
+            ds.foreign_id,
+            ds.kegiatan,
+            ds.kd_status,
+            ds.keterangan,
+            ds.created_by,
+            ds.created_at,
+            ds.updated_by,
+            ds.updated_at
+        FROM public.d_status ds
+        WHERE ds.foreign_id = fk.faktur_kembali_id
+          AND ds.kegiatan = 'VERIFIKASI_FAKTUR_KEMBALI'
+        ORDER BY
+            ds.created_at DESC NULLS LAST,
+            ds.status_id DESC
+        LIMIT 1
+    ) ds_fk ON TRUE
+
+    -- =====================================================
+    -- MASTER USER
+    -- =====================================================
+
     LEFT JOIN public.m_user mu
       ON mu.nip = fp.nip
 
@@ -22720,7 +23051,6 @@ query.getDataTukarFaktur = `
     LIMIT :limit
     OFFSET :offset
 `;
-
 
 query.countDataTukarFaktur = `
     SELECT
@@ -45967,6 +46297,285 @@ query.countDaftarPekerjaanMeneruskanFakturKeInkaso = `
       ON mus.kode_sales = p.sales
 
     WHERE 1 = 1
+        :condition
+`;
+
+query.getDataVerifikasiFakturKembali = `
+    SELECT
+        p.piutang_id,
+        p.no_faktur,
+        p.no_billing,
+        p.document_type,
+        p.customer,
+        mc.name AS nama_customer,
+        p.sales,
+        p.nama_sales,
+        p.cabang,
+        mr.ur_ref AS nama_cabang,
+        p.posting_date,
+        p.jatuh_tempo,
+        p.dpp,
+        p.ppn,
+        p.pph,
+        p.aging,
+        p.status_piutang,
+
+        fk.faktur_kembali_id,
+        fk.faktur_petugas_id,
+        fk.kd_status AS kd_status_faktur_kembali,
+        fk.alasan_pengembalian,
+        fk.flag_aktif,
+        fk.created_by AS faktur_kembali_created_by,
+        fk.created_at AS faktur_kembali_created_at,
+
+        fp.nip AS petugas_nip,
+        mu.nama AS petugas,
+
+        ds.status_id,
+        ds.foreign_id AS status_foreign_id,
+        ds.kd_status AS status_history,
+        ds.keterangan AS status_keterangan,
+        ds.created_by AS status_created_by,
+
+        TO_CHAR(
+            ds.created_at,
+            'DD/MM/YYYY HH24:MI:SS'
+        ) AS tanggal_verifikasi,
+
+        mrs.ur_ref AS nama_status,
+
+        CASE
+            WHEN ds.status_id IS NULL
+                THEN 'MENUNGGU_VERIFIKASI'
+            WHEN ds.kd_status = 'S'
+                THEN 'DISETUJUI'
+            WHEN ds.kd_status = 'T'
+                THEN 'DITOLAK'
+            ELSE 'MENUNGGU_VERIFIKASI'
+        END AS status_verifikasi_faktur_kembali,
+
+        CASE
+            WHEN ds.status_id IS NULL
+                THEN 'Menunggu Verifikasi'
+            WHEN ds.kd_status = 'S'
+                THEN 'Setuju'
+            WHEN ds.kd_status = 'T'
+                THEN 'Ditolak'
+            ELSE 'Menunggu Verifikasi'
+        END AS status_verifikasi_label,
+
+        fk.created_by,
+        p.created_at,
+        p.updated_by,
+        p.updated_at
+
+    FROM public.d_piutang p
+
+    -- DATA FAKTUR KEMBALI TERAKHIR
+    INNER JOIN LATERAL (
+        SELECT
+            fk.faktur_kembali_id,
+            fk.faktur_petugas_id,
+            fk.kd_status,
+            fk.alasan_pengembalian,
+            fk.flag_aktif,
+            fk.created_by,
+            fk.created_at
+        FROM public.d_faktur_kembali fk
+        WHERE fk.faktur_petugas_id IN (
+            SELECT fp2.faktur_petugas_id
+            FROM public.d_faktur_petugas fp2
+            WHERE fp2.piutang_id = p.piutang_id
+              AND fp2.is_active = 'Y'
+        )
+          AND fk.flag_aktif = 'Y'
+        ORDER BY
+            fk.created_at DESC NULLS LAST,
+            fk.faktur_kembali_id DESC
+        LIMIT 1
+    ) fk ON TRUE
+
+    -- DATA PETUGAS
+    INNER JOIN public.d_faktur_petugas fp
+      ON fp.faktur_petugas_id = fk.faktur_petugas_id
+     AND fp.piutang_id = p.piutang_id
+     AND fp.is_active = 'Y'
+
+    -- RIWAYAT VERIFIKASI TERAKHIR
+    LEFT JOIN LATERAL (
+        SELECT
+            ds.status_id,
+            ds.foreign_id,
+            ds.kegiatan,
+            ds.kd_status,
+            ds.keterangan,
+            ds.created_by,
+            ds.created_at,
+            ds.updated_by,
+            ds.updated_at
+        FROM public.d_status ds
+        WHERE ds.foreign_id = fk.faktur_kembali_id
+          AND ds.kegiatan = 'FAKTUR_KEMBALI'
+        ORDER BY
+            ds.created_at DESC NULLS LAST,
+            ds.status_id DESC
+        LIMIT 1
+    ) ds ON TRUE
+
+    LEFT JOIN public.m_customer mc
+      ON mc.kode_customer = p.customer
+
+    LEFT JOIN public.m_referensi mr
+      ON mr.kd_ref = p.cabang
+     AND mr.jns_ref = 'cabang_id'
+
+    LEFT JOIN public.m_referensi mrs
+      ON mrs.kd_ref = ds.kd_status
+     AND mrs.jns_ref = 'kd_status'
+
+    LEFT JOIN public.m_user mu
+      ON mu.nip = fp.nip
+
+    WHERE p.diteruskan_ke_inkaso = '1'
+        :condition
+
+    ORDER BY
+        p.posting_date DESC NULLS LAST,
+        fk.created_at DESC NULLS LAST,
+        p.no_faktur DESC NULLS LAST,
+        p.piutang_id DESC
+
+    LIMIT :limit
+    OFFSET :offset
+`;
+
+query.countDataVerifikasiFakturKembali = `
+    SELECT
+        COUNT(*) AS total
+
+    FROM public.d_piutang p
+
+    -- DATA FAKTUR KEMBALI TERAKHIR
+    INNER JOIN LATERAL (
+        SELECT
+            fk.faktur_kembali_id,
+            fk.faktur_petugas_id
+        FROM public.d_faktur_kembali fk
+        WHERE fk.faktur_petugas_id IN (
+            SELECT fp2.faktur_petugas_id
+            FROM public.d_faktur_petugas fp2
+            WHERE fp2.piutang_id = p.piutang_id
+              AND fp2.is_active = 'Y'
+        )
+          AND fk.flag_aktif = 'Y'
+        ORDER BY
+            fk.created_at DESC NULLS LAST,
+            fk.faktur_kembali_id DESC
+        LIMIT 1
+    ) fk ON TRUE
+
+    -- DATA PETUGAS
+    INNER JOIN public.d_faktur_petugas fp
+      ON fp.faktur_petugas_id = fk.faktur_petugas_id
+     AND fp.piutang_id = p.piutang_id
+     AND fp.is_active = 'Y'
+
+    -- RIWAYAT VERIFIKASI TERAKHIR
+    LEFT JOIN LATERAL (
+        SELECT
+            ds.status_id,
+            ds.kd_status
+        FROM public.d_status ds
+        WHERE ds.foreign_id = fk.faktur_kembali_id
+          AND ds.kegiatan = 'FAKTUR_KEMBALI'
+        ORDER BY
+            ds.created_at DESC NULLS LAST,
+            ds.status_id DESC
+        LIMIT 1
+    ) ds ON TRUE
+
+    LEFT JOIN public.m_customer mc
+      ON mc.kode_customer = p.customer
+
+    LEFT JOIN public.m_referensi mr
+      ON mr.kd_ref = p.cabang
+     AND mr.jns_ref = 'cabang_id'
+
+    LEFT JOIN public.m_user mu
+      ON mu.nip = fp.nip
+
+    WHERE p.diteruskan_ke_inkaso = '1'
+        :condition
+`;
+
+query.summaryDataVerifikasiFakturKembali = `
+    SELECT
+        COUNT(*) AS total_faktur,
+
+        COUNT(*) FILTER (
+            WHERE ds.status_id IS NULL
+        ) AS menunggu_verifikasi,
+
+        COUNT(*) FILTER (
+            WHERE ds.kd_status = 'S'
+        ) AS disetujui,
+
+        COUNT(*) FILTER (
+            WHERE ds.kd_status = 'T'
+        ) AS ditolak
+
+    FROM public.d_piutang p
+
+    -- DATA FAKTUR KEMBALI TERAKHIR
+    INNER JOIN LATERAL (
+        SELECT
+            fk.faktur_kembali_id,
+            fk.faktur_petugas_id
+        FROM public.d_faktur_kembali fk
+        WHERE fk.faktur_petugas_id IN (
+            SELECT fp2.faktur_petugas_id
+            FROM public.d_faktur_petugas fp2
+            WHERE fp2.piutang_id = p.piutang_id
+              AND fp2.is_active = 'Y'
+        )
+          AND fk.flag_aktif = 'Y'
+        ORDER BY
+            fk.created_at DESC NULLS LAST,
+            fk.faktur_kembali_id DESC
+        LIMIT 1
+    ) fk ON TRUE
+
+    -- DATA PETUGAS
+    INNER JOIN public.d_faktur_petugas fp
+      ON fp.faktur_petugas_id = fk.faktur_petugas_id
+     AND fp.piutang_id = p.piutang_id
+     AND fp.is_active = 'Y'
+
+    -- RIWAYAT VERIFIKASI TERAKHIR
+    LEFT JOIN LATERAL (
+        SELECT
+            ds.status_id,
+            ds.kd_status
+        FROM public.d_status ds
+        WHERE ds.foreign_id = fk.faktur_kembali_id
+          AND ds.kegiatan = 'FAKTUR_KEMBALI'
+        ORDER BY
+            ds.created_at DESC NULLS LAST,
+            ds.status_id DESC
+        LIMIT 1
+    ) ds ON TRUE
+
+    LEFT JOIN public.m_customer mc
+      ON mc.kode_customer = p.customer
+
+    LEFT JOIN public.m_referensi mr
+      ON mr.kd_ref = p.cabang
+     AND mr.jns_ref = 'cabang_id'
+
+    LEFT JOIN public.m_user mu
+      ON mu.nip = fp.nip
+
+    WHERE p.diteruskan_ke_inkaso = '1'
         :condition
 `;
 

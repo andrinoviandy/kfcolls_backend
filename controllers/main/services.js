@@ -6899,7 +6899,6 @@ exports.getDataVerifikasiPembayaran = async (params = {}) => {
 //     }
 // };
 
-
 exports.insertFakturKembali = async (payload) => {
     try {
         /*
@@ -6984,6 +6983,81 @@ exports.insertFakturKembali = async (payload) => {
 
         return {
             total: totalUpdated,
+            faktur_petugas_id: fakturPetugasIds,
+            message: 'Faktur Kembali berhasil diproses'
+        };
+
+    } catch (error) {
+        console.error(
+            'ERROR SERVICE INSERT FAKTUR KEMBALI:',
+            error
+        );
+
+        throw error;
+    }
+};
+
+exports.insertFakturKembaliNew = async (payload) => {
+    try {
+        /*
+         * Ambil faktur_petugas_id dari frontend.
+         *
+         * Format:
+         * {
+         *   faktur_petugas_id: ["uuid-1", "uuid-2"],
+         *   alasan: "Alasan pengembalian",
+         *   kd_status: "K",
+         *   kegiatan: "TUKAR_FAKTUR",
+         *   user_id: 1,
+         *   nip: "123456"
+         * }
+         */
+
+        let fakturPetugasIds = [];
+
+        if (Array.isArray(payload?.faktur_petugas_id)) {
+            fakturPetugasIds = payload.faktur_petugas_id;
+        } else if (payload?.faktur_petugas_id) {
+            fakturPetugasIds = [payload.faktur_petugas_id];
+        }
+
+        // Hilangkan ID kosong
+        fakturPetugasIds = fakturPetugasIds.filter(
+            (id) =>
+                id !== undefined &&
+                id !== null &&
+                String(id).trim() !== ''
+        );
+
+        if (fakturPetugasIds.length === 0) {
+            throw new Error('faktur_petugas_id wajib diisi');
+        }
+
+        // Hilangkan ID duplikat
+        fakturPetugasIds = [
+            ...new Set(fakturPetugasIds.map(String))
+        ];
+
+        // Siapkan data untuk insert
+        const dataInsert = fakturPetugasIds.map((id) => ({
+            faktur_petugas_id: id,
+            kd_status: payload?.kd_status || 'K',
+            alasan_pengembalian: payload?.alasan || null,
+            created_by: payload?.created_by,
+            flag_aktif: 'Y',
+            created_at: new Date()
+        }));
+
+        // Insert ke d_faktur_kembali
+        const result = await model.d_faktur_kembali.bulkCreate(
+            dataInsert,
+            {
+                returning: true
+            }
+        );
+
+        return {
+            total: result.length,
             faktur_petugas_id: fakturPetugasIds,
             message: 'Faktur Kembali berhasil diproses'
         };
@@ -8543,6 +8617,380 @@ exports.verifikasiTukarFaktur = async (
 
         console.error(
             'ERROR SERVICE VERIFIKASI TUKAR FAKTUR:',
+            error
+        );
+
+        throw error;
+    }
+};
+
+exports.verifikasiFakturKembali = async (
+    payload,
+    transaction
+) => {
+    try {
+        const {
+            faktur_kembali_id,
+            faktur_petugas_id,
+            piutang_id,
+            kegiatan,
+            kd_status,
+            keterangan,
+            no_faktur
+        } = payload;
+
+        /*
+         * =====================================================
+         * VALIDASI
+         * =====================================================
+         */
+
+        if (!faktur_kembali_id) {
+            throw new Error(
+                'faktur_kembali_id wajib diisi'
+            );
+        }
+
+        if (!faktur_petugas_id) {
+            throw new Error(
+                'faktur_petugas_id wajib diisi'
+            );
+        }
+
+        if (!kd_status) {
+            throw new Error(
+                'kd_status wajib diisi'
+            );
+        }
+
+        // S = Setuju
+        // T = Ditolak
+        if (!['S', 'T'].includes(kd_status)) {
+            throw new Error(
+                'kd_status tidak valid'
+            );
+        }
+
+        /*
+         * Jika ditolak, keterangan wajib diisi
+         */
+
+        if (
+            kd_status === 'T' &&
+            !String(keterangan || '').trim()
+        ) {
+            throw new Error(
+                'Keterangan penolakan wajib diisi'
+            );
+        }
+
+        /*
+         * =====================================================
+         * CEK FAKTUR KEMBALI
+         * =====================================================
+         */
+
+        const fakturKembali =
+            await model.d_faktur_kembali.findOne({
+                where: {
+                    faktur_kembali_id,
+                    faktur_petugas_id,
+                    flag_aktif: 'Y'
+                },
+                transaction
+            });
+
+        if (!fakturKembali) {
+            throw new Error(
+                'Data Faktur Kembali tidak ditemukan'
+            );
+        }
+
+        /*
+         * =====================================================
+         * CEK PENUGASAN FAKTUR
+         * =====================================================
+         */
+
+        const fakturPetugas =
+            await model.d_faktur_petugas.findOne({
+                where: {
+                    faktur_petugas_id,
+                    is_active: 'Y'
+                },
+                transaction
+            });
+
+        if (!fakturPetugas) {
+            throw new Error(
+                'Data penugasan Faktur tidak ditemukan'
+            );
+        }
+
+        /*
+         * =====================================================
+         * VALIDASI PIUTANG
+         * =====================================================
+         */
+
+        if (
+            fakturPetugas.faktur_petugas_id !==
+            fakturKembali.faktur_petugas_id
+        ) {
+            throw new Error(
+                'faktur_petugas_id tidak sesuai dengan data Faktur Kembali'
+            );
+        }
+
+        if (
+            piutang_id &&
+            String(fakturPetugas.piutang_id) !== String(piutang_id)
+        ) {
+            throw new Error(
+                'piutang_id tidak sesuai dengan data penugasan Faktur'
+            );
+        }
+
+        /*
+         * =====================================================
+         * CEK SUDAH PERNAH DIVERIFIKASI
+         * =====================================================
+         *
+         * Untuk saat ini riwayat tetap disimpan di d_status.
+         * Belum ada pembatasan agar faktur bisa diverifikasi
+         * kembali jika diperlukan.
+         */
+
+        /*
+         * =====================================================
+         * TANGGAL VERIFIKASI
+         * =====================================================
+         */
+
+        const tanggalVerifikasi = new Date();
+
+        /*
+         * =====================================================
+         * UPDATE STATUS FAKTUR KEMBALI
+         * =====================================================
+         */
+
+        await fakturKembali.update(
+            {
+                kd_status,
+                flag_aktif: 'T'
+            },
+            {
+                transaction
+            }
+        );
+
+        if (kd_status === 'S') {
+            await fakturPetugas.update(
+                {
+                    is_active: 'T',
+                    kd_status: 'K',
+                    alasan_pengembalian: fakturKembali?.alasan_pengembalian,
+                    updated_by: payload?.created_by || 'SYSTEM',
+                    updated_at: new Date()
+                },
+                {
+                    transaction
+                }
+            );
+
+            const dataStatus = {
+                foreign_id: faktur_kembali_id,
+
+                kegiatan:
+                    'VERIFIKASI_FAKTUR_KEMBALI',
+
+                kd_status,
+
+                keterangan:
+                    String(keterangan || '').trim(),
+
+                created_by:
+                    payload?.created_by ||
+                    'SYSTEM',
+
+                created_at:
+                    tanggalVerifikasi,
+
+                role_user_id:
+                    payload?.dataUser?.role_user_id || null
+            };
+
+            const status =
+                await model.d_status.create(
+                    dataStatus,
+                    {
+                        transaction
+                    }
+                );
+
+            if (status && no_faktur) {
+                const userToNotif =
+                    await model.m_user.findAll({
+                        where: {
+                            nip: fakturPetugas?.nip
+                        },
+                        transaction
+                    });
+
+                const payNotif = {
+                    notifikasi_id: uuidv4(),
+                    no_billing: no_faktur,
+
+                    title: 'Verifikasi Faktur Kembali',
+
+                    body:
+                        kd_status === 'S'
+                            ? 'Inkaso telah menyetujui pengembalian faktur Anda.'
+                            : `Inkaso menolak pengembalian faktur Anda. Alasan: ${String(keterangan || '').trim()}`,
+
+                    created_by:
+                        payload?.created_by || '',
+
+                    kegiatan:
+                        'VERIFIKASI_FAKTUR_KEMBALI',
+
+                    user: [
+                        ...new Set(
+                            userToNotif.map(a => a.user_id)
+                        )
+                    ]
+                };
+
+                await this.insertNotifikasi(
+                    payNotif,
+                    transaction
+                );
+            }
+        }
+        if (kd_status === 'T') {
+            await fakturKembali.update(
+                {
+                    flag_aktif: 'T',
+                    kd_status: 'T'
+                },
+                {
+                    transaction
+                }
+            );
+
+            const dataStatus = {
+                foreign_id: faktur_kembali_id,
+
+                kegiatan:
+                    'VERIFIKASI_FAKTUR_KEMBALI',
+
+                kd_status,
+
+                keterangan:
+                    String(keterangan || '').trim(),
+
+                created_by:
+                    payload?.created_by ||
+                    'SYSTEM',
+
+                created_at:
+                    tanggalVerifikasi,
+
+                role_user_id:
+                    payload?.dataUser?.role_user_id || null
+            };
+
+            const status =
+                await model.d_status.create(
+                    dataStatus,
+                    {
+                        transaction
+                    }
+                );
+
+            if (status && no_faktur) {
+                const userToNotif =
+                    await model.m_user.findAll({
+                        where: {
+                            nip: fakturPetugas?.nip
+                        },
+                        transaction
+                    });
+
+                const payNotif = {
+                    notifikasi_id: uuidv4(),
+                    no_billing: no_faktur,
+
+                    title: 'Verifikasi Faktur Kembali',
+
+                    body:
+                        kd_status === 'S'
+                            ? 'Inkaso telah menyetujui pengembalian faktur Anda.'
+                            : `Inkaso menolak pengembalian faktur Anda. Alasan: ${String(keterangan || '').trim()}`,
+
+                    created_by:
+                        payload?.created_by || '',
+
+                    kegiatan:
+                        'VERIFIKASI_FAKTUR_KEMBALI',
+
+                    user: [
+                        ...new Set(
+                            userToNotif.map(a => a.user_id)
+                        )
+                    ]
+                };
+
+                await this.insertNotifikasi(
+                    payNotif,
+                    transaction
+                );
+            }
+        }
+
+        /*
+         * =====================================================
+         * NOTIFIKASI PETUGAS
+         * =====================================================
+         */
+
+
+
+        /*
+         * =====================================================
+         * RESPONSE
+         * =====================================================
+         */
+
+        return {
+            faktur_kembali_id,
+
+            piutang_id:
+                fakturPetugas.piutang_id,
+
+            faktur_petugas_id,
+
+            no_faktur:
+                no_faktur || null,
+
+            kd_status,
+
+            status_verifikasi:
+                kd_status === 'S'
+                    ? 'DISETUJUI'
+                    : 'DITOLAK',
+
+            tanggal_verifikasi:
+                tanggalVerifikasi,
+
+            keterangan:
+                String(keterangan || '').trim(),
+        };
+
+    } catch (error) {
+        console.error(
+            'ERROR SERVICE VERIFIKASI FAKTUR KEMBALI:',
             error
         );
 
@@ -20060,6 +20508,247 @@ exports.getDaftarPekerjaanMeneruskanFakturKeInkaso = async (params = {}) => {
             'ERROR SERVICE GET DAFTAR PEKERJAAN MENERUSKAN FAKTUR KE INKASO:',
             error
         );
+        throw error;
+    }
+};
+
+exports.getDataVerifikasiFakturKembali = async (params = {}) => {
+    try {
+        const normalizeFilterValues = (value) => {
+            const values = Array.isArray(value) ? value : [value];
+
+            return values
+                .filter((item) => item !== undefined && item !== null)
+                .map((item) => String(item).trim())
+                .filter(Boolean);
+        };
+
+        // PAGINATION
+        const page = Math.max(
+            1,
+            Math.trunc(Number(params.page) || 1)
+        );
+
+        const limit = Math.min(
+            100,
+            Math.max(1, Math.trunc(Number(params.limit) || 10))
+        );
+
+        const offset = (page - 1) * limit;
+
+        // FILTER
+        const keyword = String(params.keyword || '').trim();
+
+        const salesOffices = normalizeFilterValues(
+            params.sales_office ?? params['sales_office[]']
+        );
+
+        const customers = normalizeFilterValues(
+            params.customer ?? params['customer[]']
+        );
+
+        const status = String(
+            params.status || 'ALL'
+        ).trim().toUpperCase();
+
+        const startDate = String(params.start_date || '').trim();
+        const endDate = String(params.end_date || '').trim();
+
+        let condition = '';
+
+        const bind = {
+            limit,
+            offset
+        };
+
+        // FILTER CABANG BERDASARKAN ROLE
+        if (
+            ['02', '08', '07', '03'].includes(
+                String(params?.dataUser?.role_id || '')
+            )
+        ) {
+            condition += `
+                AND p.cabang = :role_cabang
+            `;
+
+            bind.role_cabang = params.dataUser.cabang_id;
+        }
+
+        // HANYA DATA YANG SUDAH MELAKUKAN FAKTUR KEMBALI
+        condition += `
+            AND fk.faktur_kembali_id IS NOT NULL
+        `;
+
+        // FILTER KEYWORD
+        if (keyword) {
+            condition += `
+                AND (
+                    p.no_faktur ILIKE :keyword
+                    OR p.no_billing ILIKE :keyword
+                    OR p.customer ILIKE :keyword
+                    OR p.sales ILIKE :keyword
+                    OR p.nama_sales ILIKE :keyword
+                    OR p.cabang ILIKE :keyword
+                    OR p.document_type ILIKE :keyword
+                    OR p.posting_date::text ILIKE :keyword
+                    OR p.jatuh_tempo::text ILIKE :keyword
+                    OR mc.name ILIKE :keyword
+                    OR mr.ur_ref ILIKE :keyword
+                    OR fp.kd_status ILIKE :keyword
+                    OR fk.alasan_pengembalian ILIKE :keyword
+                    OR ds.kd_status ILIKE :keyword
+                    OR mu.nama ILIKE :keyword
+
+                    OR EXISTS (
+                        SELECT 1
+                        FROM public.d_penjualan dd
+                        JOIN public.m_principle mp
+                          ON mp.principle = dd.principle
+                        WHERE dd.billing_no = p.no_billing
+                          AND mp.nama_principle ILIKE :keyword
+                    )
+                )
+            `;
+
+            bind.keyword = `%${keyword}%`;
+        }
+
+        // FILTER CABANG
+        if (
+            salesOffices.length &&
+            !salesOffices.some((item) => item.toUpperCase() === 'ALL')
+        ) {
+            condition += `
+                AND p.cabang IN (:sales_offices)
+            `;
+
+            bind.sales_offices = salesOffices;
+        }
+
+        // FILTER CUSTOMER
+        if (
+            customers.length &&
+            !customers.some((item) => item.toUpperCase() === 'ALL')
+        ) {
+            condition += `
+                AND p.customer IN (:customers)
+            `;
+
+            bind.customers = customers;
+        }
+
+        // FILTER STATUS VERIFIKASI
+        if (status !== 'ALL') {
+            const allowedStatus = [
+                'MENUNGGU_VERIFIKASI',
+                'DISETUJUI',
+                'DITOLAK'
+            ];
+
+            if (!allowedStatus.includes(status)) {
+                throw new Error(
+                    'Status hanya boleh MENUNGGU_VERIFIKASI, DISETUJUI atau DITOLAK'
+                );
+            }
+
+            if (status === 'MENUNGGU_VERIFIKASI') {
+                condition += `
+                    AND ds.status_id IS NULL
+                `;
+            } else if (status === 'DISETUJUI') {
+                condition += `
+                    AND ds.kd_status = 'S'
+                `;
+            } else if (status === 'DITOLAK') {
+                condition += `
+                    AND ds.kd_status = 'T'
+                `;
+            }
+        }
+
+        // FILTER TANGGAL AWAL
+        if (startDate) {
+            condition += `
+                AND p.posting_date >= :start_date
+            `;
+
+            bind.start_date = startDate;
+        }
+
+        // FILTER TANGGAL AKHIR
+        if (endDate) {
+            condition += `
+                AND p.posting_date < (
+                    CAST(:end_date AS date) + INTERVAL '1 day'
+                )
+            `;
+
+            bind.end_date = endDate;
+        }
+
+        // SIAPKAN QUERY
+        const listQuery = query.getDataVerifikasiFakturKembali.replace(
+            /:condition/g,
+            condition
+        );
+
+        const countQuery = query.countDataVerifikasiFakturKembali.replace(
+            /:condition/g,
+            condition
+        );
+
+        const summaryQuery = query.summaryDataVerifikasiFakturKembali.replace(
+            /:condition/g,
+            condition
+        );
+
+        // EKSEKUSI PARALEL
+        const [listData, countData, summaryResult] = await Promise.all([
+            db.query(listQuery, {
+                replacements: bind,
+                type: db.QueryTypes.SELECT
+            }),
+
+            db.query(countQuery, {
+                replacements: bind,
+                type: db.QueryTypes.SELECT
+            }),
+
+            db.query(summaryQuery, {
+                replacements: bind,
+                type: db.QueryTypes.SELECT
+            })
+        ]);
+
+        // PAGINATION
+        const totalData = Number(countData?.[0]?.total || 0);
+        const totalHalaman = Math.ceil(totalData / limit);
+
+        // SUMMARY
+        const summary = summaryResult?.[0] || {};
+
+        return {
+            total_data: totalData,
+            total_halaman: totalHalaman,
+            limit,
+            page,
+            list_data: listData || [],
+            summary: {
+                total_faktur: Number(summary.total_faktur || 0),
+                menunggu_verifikasi: Number(
+                    summary.menunggu_verifikasi || 0
+                ),
+                disetujui: Number(summary.disetujui || 0),
+                ditolak: Number(summary.ditolak || 0)
+            }
+        };
+
+    } catch (error) {
+        console.error(
+            'ERROR SERVICE GET DATA VERIFIKASI FAKTUR KEMBALI:',
+            error
+        );
+
         throw error;
     }
 };

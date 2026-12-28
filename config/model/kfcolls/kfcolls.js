@@ -6398,3 +6398,42 @@ exports.M_CUSTOMER = db.define(
         timestamps: false,
     }
 );
+
+exports.D_FAKTUR_KEMBALI = db.define(
+    "d_faktur_kembali",
+    {
+        faktur_kembali_id: {
+            type: DataTypes.UUID,
+            field: "faktur_kembali_id",
+            primaryKey: true,
+            defaultValue: DataTypes.UUIDV4,
+        },
+        faktur_petugas_id: {
+            type: DataTypes.UUID,
+            field: "faktur_petugas_id",
+            allowNull: false,
+        },
+        kd_status: {
+            type: DataTypes.STRING,
+            field: "kd_status",
+        },
+        alasan_pengembalian: {
+            type: DataTypes.STRING,
+            field: "alasan_pengembalian",
+        },
+        created_at: {
+            type: DataTypes.DATE,
+            field: "created_at",
+            defaultValue: DataTypes.NOW,
+        },
+        created_by: {
+            type: DataTypes.STRING,
+            field: "created_by",
+        },
+    },
+    {
+        schema: "public",
+        freezeTableName: true,
+        timestamps: false,
+    }
+);

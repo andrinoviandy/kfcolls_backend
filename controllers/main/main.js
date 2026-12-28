@@ -1265,6 +1265,41 @@ exports.insertFakturKembali = async (req, res) => {
 
 };
 
+exports.insertFakturKembaliNew = async (req, res) => {
+    try {
+        // Ambil payload dari frontend
+        let payload = req.body || {};
+
+        const { nip, nama, role_user_id } = req.user;
+
+        // Informasi user yang melakukan update
+        payload = {
+            ...payload,
+            created_by: `${nip} - ${nama}`,
+            role_pembuat_id: role_user_id,
+            dataUser: req.user
+        };
+
+        // Tanpa transaction dan tanpa upload file
+        const result = await serviceMain.insertFakturKembaliNew(payload);
+
+        return res.status(statusCode.success).json(
+            successMessage(result)
+        );
+
+    } catch (error) {
+        console.error(
+            'ERROR INSERT FAKTUR KEMBALI:',
+            error
+        );
+
+        return res.status(statusCode.error).json(
+            errorMessage({}, error?.message)
+        );
+    }
+
+};
+
 
 exports.insertBayarFaktur = async (req, res) => {
     let transaction;
@@ -1510,6 +1545,59 @@ exports.verifikasiTukarFaktur = async (req, res) => {
         console.log(
             error,
             'ERROR VERIFIKASI TUKAR FAKTUR <<<<<<<<<'
+        );
+
+        if (
+            transaction &&
+            !transaction.finished
+        ) {
+            await transaction.rollback();
+        }
+
+        res.status(
+            statusCode.error
+        ).json(
+            errorMessage(
+                {},
+                error?.message
+            )
+        );
+    }
+};
+
+exports.verifikasiFakturKembali = async (req, res) => {
+    let transaction;
+
+    try {
+        transaction = await db.transaction();
+
+        const payload = req.body || {};
+        const { nip, nama, role_user_id } = req.user;
+
+        Object.assign(payload, {
+            created_by: `${nip} - ${nama}`,
+            role_pembuat_id: role_user_id,
+            dataUser: req.user
+        });
+
+        const result = await serviceMain.verifikasiFakturKembali(
+            payload,
+            transaction
+        );
+
+        await transaction.commit();
+
+        res.status(
+            statusCode.success
+        ).json(
+            successMessage(result)
+        );
+
+    } catch (error) {
+
+        console.log(
+            error,
+            'ERROR VERIFIKASI FAKTUR KEMBALI <<<<<<<<<'
         );
 
         if (
@@ -2475,4 +2563,39 @@ exports.getDaftarPekerjaanMeneruskanFakturKeInkaso = async (req, res) => {
         serviceMain.getDaftarPekerjaanMeneruskanFakturKeInkaso,
         'GET DAFTAR PEKERJAAN MENERUSKAN FAKTUR KE INKASO'
     );
+};
+
+exports.getDataVerifikasiFakturKembali = async (req, res) => {
+    try {
+        const params = {
+            ...req.query,
+            dataUser: req.user
+        };
+
+        console.log(
+            params,
+            'params getDataVerifikasiFakturKembali'
+        );
+
+        const result =
+            await serviceMain.getDataVerifikasiFakturKembali(params);
+
+        res.status(
+            statusCode.success
+        ).json(
+            successMessage(result)
+        );
+
+    } catch (error) {
+        console.log(
+            error,
+            'ERROR GET DATA VERIFIKASI FAKTUR KEMBALI <<<<<<<<<'
+        );
+
+        res.status(
+            statusCode.error
+        ).json(
+            errorMessage(error)
+        );
+    }
 };
