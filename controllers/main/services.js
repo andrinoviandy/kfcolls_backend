@@ -5624,6 +5624,14 @@ exports.getDataFakturPetugas = async (params = {}) => {
         const startDate = String(params.start_date || '').trim();
         const endDate = String(params.end_date || '').trim();
 
+        // FILTER RENTANG TANGGAL PENUGASAN
+        const assignmentStartDate = String(
+            params.assignment_start_date || ''
+        ).trim();
+        const assignmentEndDate = String(
+            params.assignment_end_date || ''
+        ).trim();
+
         let condition = '';
 
         const bind = {
@@ -5809,6 +5817,31 @@ exports.getDataFakturPetugas = async (params = {}) => {
             bind.end_date = endDate;
         }
 
+        // FILTER TANGGAL PENUGASAN
+        // Gunakan kolom asli assigned_at pada tabel d_faktur_petugas.
+        // EXISTS membuat filter ini berlaku untuk list, count, dan summary.
+        if (assignmentStartDate || assignmentEndDate) {
+            condition += `
+                AND EXISTS (
+                    SELECT 1
+                    FROM public.d_faktur_petugas dfp
+                    WHERE dfp.piutang_id = p.piutang_id
+                      AND dfp.is_active = 'Y'
+                      AND dfp.kegiatan IN ('TUKAR_FAKTUR', 'PENAGIHAN')
+                      ${assignmentStartDate ? 'AND dfp.assigned_at >= CAST(:assignment_start_date AS date)' : ''}
+                      ${assignmentEndDate ? "AND dfp.assigned_at < (CAST(:assignment_end_date AS date) + INTERVAL '1 day')" : ''}
+                )
+            `;
+
+            if (assignmentStartDate) {
+                bind.assignment_start_date = assignmentStartDate;
+            }
+
+            if (assignmentEndDate) {
+                bind.assignment_end_date = assignmentEndDate;
+            }
+        }
+
         // QUERY
         const listQuery = query.getDataFakturPetugas.replace(
             /:condition/g,
@@ -5910,6 +5943,275 @@ exports.getDataFakturPetugas = async (params = {}) => {
     }
 };
 
+// exports.getDataTukarFaktur = async (params = {}) => {
+//     try {
+//         const normalizeFilterValues = (value) => {
+//             const values = Array.isArray(value) ? value : [value];
+
+//             return values
+//                 .filter((item) => item !== undefined && item !== null)
+//                 .map((item) => String(item).trim())
+//                 .filter(Boolean);
+//         };
+
+//         // PAGINATION
+//         const page = Math.max(
+//             1,
+//             Math.trunc(Number(params.page) || 1)
+//         );
+
+//         const limit = Math.min(
+//             100,
+//             Math.max(1, Math.trunc(Number(params.limit) || 10))
+//         );
+
+//         const offset = (page - 1) * limit;
+
+//         // FILTER
+//         const keyword = String(params.keyword || '').trim();
+
+//         const salesOffices = normalizeFilterValues(
+//             params.sales_office ?? params['sales_office[]']
+//         );
+
+//         const customers = normalizeFilterValues(
+//             params.customer ?? params['customer[]']
+//         );
+
+//         const status = String(
+//             params.status || 'ALL'
+//         ).trim().toUpperCase();
+
+//         const statusVerifikasi = String(
+//             params.status_verifikasi || 'ALL'
+//         ).trim().toUpperCase();
+
+//         const startDate = String(params.start_date || '').trim();
+//         const endDate = String(params.end_date || '').trim();
+
+//         let condition = '';
+
+//         const bind = {
+//             limit,
+//             offset
+//         };
+
+//         // FILTER ROLE CABANG DAN PETUGAS
+//         if (
+//             ['05', '04'].includes(
+//                 String(params?.dataUser?.role_id || '')
+//             )
+//         ) {
+//             condition += `
+//                 AND p.cabang = :role_cabang
+//                 AND mu.nip = :role_nip
+//             `;
+
+//             bind.role_cabang = params.dataUser.cabang_id;
+//             bind.role_nip = params.dataUser.nip;
+//         }
+
+//         // FILTER KEYWORD
+//         if (keyword) {
+//             condition += `
+//                 AND (
+//                     p.no_faktur ILIKE :keyword
+//                     OR p.no_billing ILIKE :keyword
+//                     OR p.customer ILIKE :keyword
+//                     OR p.sales ILIKE :keyword
+//                     OR p.nama_sales ILIKE :keyword
+//                     OR p.cabang ILIKE :keyword
+//                     OR p.document_type ILIKE :keyword
+//                     OR p.posting_date::text ILIKE :keyword
+//                     OR p.jatuh_tempo::text ILIKE :keyword
+//                     OR mc.name ILIKE :keyword
+//                     OR mr.ur_ref ILIKE :keyword
+
+//                     OR EXISTS (
+//                         SELECT 1
+//                         FROM public.d_penjualan dd
+//                         JOIN public.m_principle mp
+//                           ON mp.principle = dd.principle
+//                         WHERE dd.billing_no = p.no_billing
+//                           AND mp.nama_principle ILIKE :keyword
+//                     )
+//                 )
+//             `;
+
+//             bind.keyword = `%${keyword}%`;
+//         }
+
+//         // FILTER CABANG
+//         if (
+//             salesOffices.length &&
+//             !salesOffices.some((item) => item.toUpperCase() === 'ALL')
+//         ) {
+//             condition += `
+//                 AND p.cabang IN (:sales_offices)
+//             `;
+
+//             bind.sales_offices = salesOffices;
+//         }
+
+//         // FILTER CUSTOMER
+//         if (
+//             customers.length &&
+//             !customers.some((item) => item.toUpperCase() === 'ALL')
+//         ) {
+//             condition += `
+//                 AND p.customer IN (:customers)
+//             `;
+
+//             bind.customers = customers;
+//         }
+
+//         // FILTER STATUS TUKAR FAKTUR
+//         if (status !== 'ALL') {
+//             const allowedStatus = [
+//                 'BELUM_DITUKAR',
+//                 'SUDAH_DITUKAR'
+//             ];
+
+//             if (!allowedStatus.includes(status)) {
+//                 throw new Error(
+//                     'Status hanya boleh BELUM_DITUKAR atau SUDAH_DITUKAR'
+//                 );
+//             }
+
+//             if (status === 'BELUM_DITUKAR') {
+//                 condition += `
+//                     AND tf.tukar_faktur_id IS NULL
+//                 `;
+//             } else {
+//                 condition += `
+//                     AND tf.tukar_faktur_id IS NOT NULL
+//                 `;
+//             }
+//         }
+
+//         // FILTER STATUS VERIFIKASI
+//         if (statusVerifikasi !== 'ALL') {
+//             const allowedStatusVerifikasi = [
+//                 'MENUNGGU_VERIFIKASI',
+//                 'DITERIMA',
+//                 'DITOLAK'
+//             ];
+
+//             if (!allowedStatusVerifikasi.includes(statusVerifikasi)) {
+//                 throw new Error(
+//                     'Status verifikasi hanya boleh MENUNGGU_VERIFIKASI, DITERIMA atau DITOLAK'
+//                 );
+//             }
+
+//             // MENUNGGU VERIFIKASI
+//             if (statusVerifikasi === 'MENUNGGU_VERIFIKASI') {
+//                 condition += `
+//                     AND tf.tukar_faktur_id IS NOT NULL
+//                     AND fp.kd_status IS NULL
+//                 `;
+//             }
+
+//             // DITERIMA
+//             if (statusVerifikasi === 'DITERIMA') {
+//                 condition += `
+//                     AND tf.tukar_faktur_id IS NOT NULL
+//                     AND fp.kd_status = 'S'
+//                 `;
+//             }
+
+//             // DITOLAK
+//             if (statusVerifikasi === 'DITOLAK') {
+//                 condition += `
+//                     AND tf.tukar_faktur_id IS NOT NULL
+//                     AND fp.kd_status = 'T'
+//                 `;
+//             }
+//         }
+
+//         // FILTER TANGGAL AWAL
+//         if (startDate) {
+//             condition += `
+//                 AND p.posting_date >= :start_date
+//             `;
+
+//             bind.start_date = startDate;
+//         }
+
+//         // FILTER TANGGAL AKHIR (INKLUSIF)
+//         if (endDate) {
+//             condition += `
+//                 AND p.posting_date < (
+//                     CAST(:end_date AS date) + INTERVAL '1 day'
+//                 )
+//             `;
+
+//             bind.end_date = endDate;
+//         }
+
+//         // SIAPKAN QUERY
+//         const listQuery = query.getDataTukarFaktur.replace(
+//             /:condition/g,
+//             condition
+//         );
+
+//         const countQuery = query.countDataTukarFaktur.replace(
+//             /:condition/g,
+//             condition
+//         );
+
+//         const summaryQuery = query.summaryDataTukarFaktur.replace(
+//             /:condition/g,
+//             condition
+//         );
+
+//         // EKSEKUSI PARALEL
+//         const [listData, countData, summaryResult] = await Promise.all([
+//             db.query(listQuery, {
+//                 replacements: bind,
+//                 type: db.QueryTypes.SELECT
+//             }),
+
+//             db.query(countQuery, {
+//                 replacements: bind,
+//                 type: db.QueryTypes.SELECT
+//             }),
+
+//             db.query(summaryQuery, {
+//                 replacements: bind,
+//                 type: db.QueryTypes.SELECT
+//             })
+//         ]);
+
+//         // PAGINATION
+//         const totalData = Number(countData?.[0]?.total || 0);
+//         const totalHalaman = Math.ceil(totalData / limit);
+
+//         // SUMMARY
+//         const summary = summaryResult?.[0] || {};
+
+//         return {
+//             total_data: totalData,
+//             total_halaman: totalHalaman,
+//             limit,
+//             page,
+//             list_data: listData || [],
+//             summary: {
+//                 total_faktur: Number(summary.total_faktur || 0),
+//                 sudah_ditukar: Number(summary.sudah_ditukar || 0),
+//                 belum_ditukar: Number(summary.belum_ditukar || 0)
+//             }
+//         };
+
+//     } catch (error) {
+//         console.error(
+//             'ERROR SERVICE GET DATA TUKAR FAKTUR:',
+//             error
+//         );
+
+//         throw error;
+//     }
+// };
+
 exports.getDataTukarFaktur = async (params = {}) => {
     try {
         const normalizeFilterValues = (value) => {
@@ -5953,8 +6255,18 @@ exports.getDataTukarFaktur = async (params = {}) => {
             params.status_verifikasi || 'ALL'
         ).trim().toUpperCase();
 
+        // FILTER TANGGAL DOCUMENT DATE
         const startDate = String(params.start_date || '').trim();
         const endDate = String(params.end_date || '').trim();
+
+        // FILTER RENTANG TANGGAL TUKAR FAKTUR
+        const tanggalTukarStartDate = String(
+            params.tanggal_tukar_start_date || ''
+        ).trim();
+
+        const tanggalTukarEndDate = String(
+            params.tanggal_tukar_end_date || ''
+        ).trim();
 
         let condition = '';
 
@@ -6095,7 +6407,7 @@ exports.getDataTukarFaktur = async (params = {}) => {
             }
         }
 
-        // FILTER TANGGAL AWAL
+        // FILTER TANGGAL DOCUMENT DATE - AWAL
         if (startDate) {
             condition += `
                 AND p.posting_date >= :start_date
@@ -6104,7 +6416,7 @@ exports.getDataTukarFaktur = async (params = {}) => {
             bind.start_date = startDate;
         }
 
-        // FILTER TANGGAL AKHIR (INKLUSIF)
+        // FILTER TANGGAL DOCUMENT DATE - AKHIR (INKLUSIF)
         if (endDate) {
             condition += `
                 AND p.posting_date < (
@@ -6113,6 +6425,43 @@ exports.getDataTukarFaktur = async (params = {}) => {
             `;
 
             bind.end_date = endDate;
+        }
+
+        // FILTER RENTANG TANGGAL TUKAR FAKTUR
+        // Gunakan EXISTS langsung ke d_tukar_faktur agar filter tidak
+        // bergantung pada alias tf dari JOIN LATERAL.
+        if (tanggalTukarStartDate || tanggalTukarEndDate) {
+            condition += `
+                AND EXISTS (
+                    SELECT 1
+                    FROM public.d_tukar_faktur dtf
+                    WHERE dtf.piutang_id = p.piutang_id
+                      AND dtf.flag_aktif = 'Y'
+                      ${
+                          tanggalTukarStartDate
+                              ? 'AND dtf.created_at >= :tanggal_tukar_start_date'
+                              : ''
+                      }
+                      ${
+                          tanggalTukarEndDate
+                              ? `
+                                AND dtf.created_at < (
+                                    CAST(:tanggal_tukar_end_date AS date)
+                                    + INTERVAL '1 day'
+                                )
+                              `
+                              : ''
+                      }
+                )
+            `;
+
+            if (tanggalTukarStartDate) {
+                bind.tanggal_tukar_start_date = tanggalTukarStartDate;
+            }
+
+            if (tanggalTukarEndDate) {
+                bind.tanggal_tukar_end_date = tanggalTukarEndDate;
+            }
         }
 
         // SIAPKAN QUERY
@@ -6178,7 +6527,6 @@ exports.getDataTukarFaktur = async (params = {}) => {
         throw error;
     }
 };
-
 
 exports.getDataVerifikasiTukarFaktur = async (params = {}) => {
     try {
