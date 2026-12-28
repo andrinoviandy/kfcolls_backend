@@ -3312,7 +3312,6 @@ exports.getDataPiutangCutOff = async (params) => {
     }
 };
 
-
 exports.getDataKreasiFaktur = async (params = {}) => {
     try {
         const normalizeFilterValues = (value) => {
@@ -3361,6 +3360,10 @@ exports.getDataKreasiFaktur = async (params = {}) => {
 
         const statusTerimaFaktur = String(
             params.status_terima_faktur || 'ALL'
+        ).trim().toUpperCase();
+
+        const statusDiteruskanInkaso = String(
+            params.status_diteruskan_ke_inkaso || 'ALL'
         ).trim().toUpperCase();
 
         const startDate = String(params.start_date || '').trim();
@@ -3587,6 +3590,24 @@ exports.getDataKreasiFaktur = async (params = {}) => {
         ) {
             throw new Error(
                 `status_terima_faktur tidak valid: ${statusTerimaFaktur}`
+            );
+        }
+
+        // FILTER STATUS DITERUSKAN KE INKASO
+        if (statusDiteruskanInkaso === 'BELUM_DITERUSKAN') {
+            condition += `
+                AND COALESCE(p.diteruskan_ke_inkaso::text, '0') <> '1'
+            `;
+        } else if (statusDiteruskanInkaso === 'DITERUSKAN') {
+            condition += `
+                AND COALESCE(p.diteruskan_ke_inkaso::text, '0') = '1'
+            `;
+        } else if (
+            statusDiteruskanInkaso !== 'ALL' &&
+            statusDiteruskanInkaso !== ''
+        ) {
+            throw new Error(
+                `status_diteruskan_ke_inkaso tidak valid: ${statusDiteruskanInkaso}`
             );
         }
 
@@ -7901,25 +7922,265 @@ exports.insertPenerimaanLain = async (
     }
 };
 
+// exports.terimaFaktur = async (payload, transaction) => {
+//     try {
+//         const {
+//             piutang_id,
+//             billing_no,
+//             no_billing,
+//             status_terima_faktur,
+//             diterima,
+//             catatan,
+//         } = payload;
+
+//         /*
+//          * =====================================================
+//          * VALIDASI
+//          * =====================================================
+//          */
+
+//         if (!piutang_id) {
+//             throw new Error("piutang_id wajib diisi");
+//         }
+
+//         const statusDiterima = ["DITERIMA", "BELUM_DITERIMA"];
+
+//         if (!statusDiterima.includes(status_terima_faktur)) {
+//             throw new Error("Status penerimaan faktur tidak valid");
+//         }
+
+//         if (
+//             status_terima_faktur === "BELUM_DITERIMA" &&
+//             !String(catatan || "").trim()
+//         ) {
+//             throw new Error(
+//                 "Catatan wajib diisi jika faktur belum diterima"
+//             );
+//         }
+
+//         /*
+//          * =====================================================
+//          * VALIDASI DATA PIUTANG
+//          * =====================================================
+//          */
+
+//         const piutang = await model.d_piutang.findOne({
+//             where: {
+//                 piutang_id,
+//             },
+//             transaction,
+//         });
+
+//         if (!piutang) {
+//             throw new Error("Data Piutang tidak ditemukan");
+//         }
+
+//         if (Number(piutang.diterima) === 1) {
+//             throw new Error(
+//                 "Faktur sudah diterima. Status penerimaan tidak dapat diubah lagi."
+//             );
+//         }
+
+//         /*
+//          * =====================================================
+//          * KONVERSI STATUS
+//          * =====================================================
+//          *
+//          * d_piutang.diterima:
+//          * 1 = Faktur Diterima
+//          * 0 = Faktur Belum Diterima
+//          *
+//          * d_status.kd_status:
+//          * S = Faktur Diterima
+//          * F = Faktur Belum Diterima
+//          */
+
+//         const nilaiDiterima =
+//             status_terima_faktur === "DITERIMA" ? 1 : 0;
+
+//         const kdStatus =
+//             status_terima_faktur === "DITERIMA" ? "S" : "F";
+
+//         const keterangan =
+//             status_terima_faktur === "BELUM_DITERIMA"
+//                 ? String(catatan || "").trim()
+//                 : "";
+
+//         /*
+//          * =====================================================
+//          * VALIDASI KONSISTENSI PAYLOAD
+//          * =====================================================
+//          */
+
+//         if (
+//             typeof diterima === "boolean" &&
+//             diterima !== (nilaiDiterima === 1)
+//         ) {
+//             throw new Error(
+//                 "Status diterima tidak sesuai dengan status penerimaan faktur"
+//             );
+//         }
+
+//         /*
+//          * =====================================================
+//          * UPDATE d_piutang
+//          * =====================================================
+//          */
+
+//         await piutang.update(
+//             {
+//                 diterima: nilaiDiterima,
+//             },
+//             {
+//                 transaction,
+//             }
+//         );
+
+//         /*
+//          * =====================================================
+//          * INSERT HISTORY d_status
+//          * =====================================================
+//          */
+
+//         const tanggalVerifikasi = new Date();
+
+//         const history = await model.d_status.create(
+//             {
+//                 foreign_id: piutang_id,
+//                 kegiatan: "PENERIMAAN_FAKTUR",
+//                 kd_status: kdStatus,
+//                 keterangan,
+//                 created_by: payload?.created_by || "SYSTEM",
+//                 created_at: tanggalVerifikasi,
+//                 role_user_id: payload?.dataUser?.role_user_id || null,
+//             },
+//             {
+//                 transaction,
+//             }
+//         );
+
+//         /*
+//          * =====================================================
+//          * RESPONSE
+//          * =====================================================
+//          */
+
+//         return {
+//             piutang_id,
+//             billing_no: billing_no || no_billing || null,
+//             diterima: nilaiDiterima,
+//             kd_status: kdStatus,
+//             status_terima_faktur,
+//             tanggal_verifikasi: tanggalVerifikasi,
+//             keterangan,
+//             history,
+//         };
+//     } catch (error) {
+//         console.error("ERROR SERVICE TERIMA FAKTUR:", error);
+//         throw error;
+//     }
+// };
 exports.terimaFaktur = async (payload, transaction) => {
     try {
         const {
             piutang_id,
             billing_no,
             no_billing,
+            kegiatan = "PENERIMAAN_FAKTUR",
             status_terima_faktur,
             diterima,
             catatan,
+            tanggal_diteruskan,
         } = payload;
-
-        /*
-         * =====================================================
-         * VALIDASI
-         * =====================================================
-         */
 
         if (!piutang_id) {
             throw new Error("piutang_id wajib diisi");
+        }
+
+        const piutang = await model.d_piutang.findOne({
+            where: { piutang_id },
+            transaction,
+        });
+
+        if (!piutang) {
+            throw new Error("Data Piutang tidak ditemukan");
+        }
+
+        const tanggalSekarang = new Date();
+
+        /*
+         * =====================================================
+         * 1. TERUSKAN FAKTUR KE INKASO
+         * =====================================================
+         */
+
+        if (kegiatan === "DITERUSKAN_KE_INKASO") {
+            // Faktur harus sudah diterima terlebih dahulu
+            if (Number(piutang.diterima) !== 1) {
+                throw new Error(
+                    "Faktur belum diterima. Tidak dapat diteruskan ke Inkaso."
+                );
+            }
+
+            // Cegah penerusan berulang
+            if (Number(piutang.diteruskan_ke_inkaso) === 1) {
+                throw new Error(
+                    "Faktur sudah diteruskan ke Inkaso."
+                );
+            }
+
+            const tanggalDiteruskanFinal = tanggal_diteruskan
+                ? new Date(`${tanggal_diteruskan}T00:00:00`)
+                : tanggalSekarang;
+
+            if (Number.isNaN(tanggalDiteruskanFinal.getTime())) {
+                throw new Error("Tanggal penerusan ke Inkaso tidak valid");
+            }
+
+            // Update data piutang
+            await piutang.update(
+                {
+                    diteruskan_ke_inkaso: 1,
+                },
+                {
+                    transaction,
+                }
+            );
+
+            // Insert history
+            const history = await model.d_status.create(
+                {
+                    foreign_id: piutang_id,
+                    kegiatan: "DITERUSKAN_KE_INKASO",
+                    kd_status: "S",
+                    keterangan: "",
+                    created_by: payload?.created_by || "SYSTEM",
+                    created_at: tanggalSekarang,
+                    role_user_id: payload?.dataUser?.role_user_id || null,
+                },
+                {
+                    transaction,
+                }
+            );
+
+            return {
+                piutang_id,
+                billing_no: billing_no || no_billing || null,
+                kegiatan: "DITERUSKAN_KE_INKASO",
+                diteruskan_ke_inkaso: 1,
+                tanggal_diteruskan: tanggalDiteruskanFinal,
+                history,
+            };
+        }
+
+        /*
+         * =====================================================
+         * 2. PENERIMAAN FAKTUR
+         * =====================================================
+         */
+
+        if (kegiatan !== "PENERIMAAN_FAKTUR") {
+            throw new Error("Kegiatan tidak valid");
         }
 
         const statusDiterima = ["DITERIMA", "BELUM_DITERIMA"];
@@ -7937,42 +8198,11 @@ exports.terimaFaktur = async (payload, transaction) => {
             );
         }
 
-        /*
-         * =====================================================
-         * VALIDASI DATA PIUTANG
-         * =====================================================
-         */
-
-        const piutang = await model.d_piutang.findOne({
-            where: {
-                piutang_id,
-            },
-            transaction,
-        });
-
-        if (!piutang) {
-            throw new Error("Data Piutang tidak ditemukan");
-        }
-
         if (Number(piutang.diterima) === 1) {
             throw new Error(
                 "Faktur sudah diterima. Status penerimaan tidak dapat diubah lagi."
             );
         }
-
-        /*
-         * =====================================================
-         * KONVERSI STATUS
-         * =====================================================
-         *
-         * d_piutang.diterima:
-         * 1 = Faktur Diterima
-         * 0 = Faktur Belum Diterima
-         *
-         * d_status.kd_status:
-         * S = Faktur Diterima
-         * F = Faktur Belum Diterima
-         */
 
         const nilaiDiterima =
             status_terima_faktur === "DITERIMA" ? 1 : 0;
@@ -7985,12 +8215,6 @@ exports.terimaFaktur = async (payload, transaction) => {
                 ? String(catatan || "").trim()
                 : "";
 
-        /*
-         * =====================================================
-         * VALIDASI KONSISTENSI PAYLOAD
-         * =====================================================
-         */
-
         if (
             typeof diterima === "boolean" &&
             diterima !== (nilaiDiterima === 1)
@@ -8000,12 +8224,7 @@ exports.terimaFaktur = async (payload, transaction) => {
             );
         }
 
-        /*
-         * =====================================================
-         * UPDATE d_piutang
-         * =====================================================
-         */
-
+        // Update d_piutang
         await piutang.update(
             {
                 diterima: nilaiDiterima,
@@ -8015,14 +8234,7 @@ exports.terimaFaktur = async (payload, transaction) => {
             }
         );
 
-        /*
-         * =====================================================
-         * INSERT HISTORY d_status
-         * =====================================================
-         */
-
-        const tanggalVerifikasi = new Date();
-
+        // Insert history
         const history = await model.d_status.create(
             {
                 foreign_id: piutang_id,
@@ -8030,7 +8242,7 @@ exports.terimaFaktur = async (payload, transaction) => {
                 kd_status: kdStatus,
                 keterangan,
                 created_by: payload?.created_by || "SYSTEM",
-                created_at: tanggalVerifikasi,
+                created_at: tanggalSekarang,
                 role_user_id: payload?.dataUser?.role_user_id || null,
             },
             {
@@ -8038,28 +8250,23 @@ exports.terimaFaktur = async (payload, transaction) => {
             }
         );
 
-        /*
-         * =====================================================
-         * RESPONSE
-         * =====================================================
-         */
-
         return {
             piutang_id,
             billing_no: billing_no || no_billing || null,
+            kegiatan: "PENERIMAAN_FAKTUR",
             diterima: nilaiDiterima,
             kd_status: kdStatus,
             status_terima_faktur,
-            tanggal_verifikasi: tanggalVerifikasi,
+            tanggal_verifikasi: tanggalSekarang,
             keterangan,
             history,
         };
+
     } catch (error) {
         console.error("ERROR SERVICE TERIMA FAKTUR:", error);
         throw error;
     }
 };
-
 
 exports.verifikasiTukarFaktur = async (
     payload,

@@ -4347,6 +4347,10 @@ exports.D_PIUTANG = db.define('d_piutang',
             type: DataTypes.STRING,
             field: 'diterima'
         },
+        diteruskan_ke_inkaso: {
+            type: DataTypes.STRING,
+            field: 'diteruskan_ke_inkaso'
+        },
         no_faktur: {
             type: DataTypes.STRING,
             field: 'no_faktur'

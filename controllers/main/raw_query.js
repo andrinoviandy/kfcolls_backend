@@ -21216,7 +21216,7 @@ query.getListPrinciple = `
     OFFSET :offset
 `,
 
-query.countListPrinciple = `
+    query.countListPrinciple = `
     SELECT COUNT(*) AS total
     FROM public.m_principle mp
     WHERE 1 = 1
@@ -21224,7 +21224,7 @@ query.countListPrinciple = `
 `,
 
 
-query.getDataPelanggan = `
+    query.getDataPelanggan = `
     SELECT
         mc.*,
         m1.ur_ref AS nama_plant
@@ -21474,7 +21474,7 @@ query.summaryDataPelanggan = `
 //       ON mr.kd_ref = p.cabang
 //      AND mr.jns_ref = 'cabang_id'
 
-//     WHERE p.diterima = '1'
+//     WHERE p.diteruskan_ke_inkaso = '1'
 //         :condition
 
 //     ORDER BY
@@ -21569,7 +21569,7 @@ query.summaryDataPelanggan = `
 //       ON mr.kd_ref = p.cabang
 //      AND mr.jns_ref = 'cabang_id'
 
-//     WHERE p.diterima = '1'
+//     WHERE p.diteruskan_ke_inkaso = '1'
 //         :condition
 // `;
 
@@ -21701,7 +21701,7 @@ query.summaryDataPelanggan = `
 //       ON mr.kd_ref = p.cabang
 //      AND mr.jns_ref = 'cabang_id'
 
-//     WHERE p.diterima = '1'
+//     WHERE p.diteruskan_ke_inkaso = '1'
 //         :condition
 // `;
 // query.getDataFakturPetugas = `
@@ -21893,7 +21893,7 @@ query.summaryDataPelanggan = `
 //         WHERE dp.no_billing = p.no_billing
 //     ) pay ON TRUE
 
-//     WHERE p.diterima = '1'
+//     WHERE p.diteruskan_ke_inkaso = '1'
 //         :condition
 
 //     ORDER BY
@@ -21989,7 +21989,7 @@ query.summaryDataPelanggan = `
 //       ON mr.kd_ref = p.cabang
 //      AND mr.jns_ref = 'cabang_id'
 
-//     WHERE p.diterima = '1'
+//     WHERE p.diteruskan_ke_inkaso = '1'
 //         :condition
 // `;
 
@@ -22121,7 +22121,7 @@ query.summaryDataPelanggan = `
 //       ON mr.kd_ref = p.cabang
 //      AND mr.jns_ref = 'cabang_id'
 
-//     WHERE p.diterima = '1'
+//     WHERE p.diteruskan_ke_inkaso = '1'
 //         :condition
 // `;
 
@@ -22314,7 +22314,7 @@ query.getDataFakturPetugas = `
         WHERE dp.no_billing = p.no_billing
     ) pay ON TRUE
 
-    WHERE p.diterima = '1'
+    WHERE p.diteruskan_ke_inkaso = '1'
         :condition
 
     ORDER BY
@@ -22410,7 +22410,7 @@ query.countDataFakturPetugas = `
       ON mr.kd_ref = p.cabang
      AND mr.jns_ref = 'cabang_id'
 
-    WHERE p.diterima = '1'
+    WHERE p.diteruskan_ke_inkaso = '1'
         :condition
 `;
 
@@ -22559,7 +22559,7 @@ query.summaryDataFakturPetugas = `
       ON mr.kd_ref = p.cabang
      AND mr.jns_ref = 'cabang_id'
 
-    WHERE p.diterima = '1'
+    WHERE p.diteruskan_ke_inkaso = '1'
         :condition
 `;
 
@@ -22709,7 +22709,7 @@ query.getDataTukarFaktur = `
     LEFT JOIN public.m_user mu
       ON mu.nip = fp.nip
 
-    WHERE p.diterima = '1'
+    WHERE p.diteruskan_ke_inkaso = '1'
         :condition
 
     ORDER BY
@@ -22757,7 +22757,7 @@ query.countDataTukarFaktur = `
     LEFT JOIN public.m_user mu
       ON mu.nip = fp.nip
 
-    WHERE p.diterima = '1'
+    WHERE p.diteruskan_ke_inkaso = '1'
         :condition
 `;
 
@@ -22820,7 +22820,7 @@ query.summaryDataTukarFaktur = `
     LEFT JOIN public.m_user mu
       ON mu.nip = fp.nip
 
-    WHERE p.diterima = '1'
+    WHERE p.diteruskan_ke_inkaso = '1'
         :condition
 `;
 
@@ -22892,6 +22892,7 @@ query.getDataKreasiFaktur = `
             END AS status_piutang,
 
             p.diterima,
+            p.diteruskan_ke_inkaso,
             p.created_by,
             p.created_at,
             p.updated_by,
@@ -22903,15 +22904,15 @@ query.getDataKreasiFaktur = `
 
         FROM public.d_piutang p
 
-        LEFT JOIN m_user mu 
+        LEFT JOIN m_user mu
             ON mu.kode_sales = p.sales
 
         LEFT JOIN public.m_top mt
-          ON REPLACE(LOWER(mt.desc_cust_grp3), ' ', '') =
-             REPLACE(LOWER(p.desc_cust_grp3), ' ', '')
+            ON REPLACE(LOWER(mt.desc_cust_grp3), ' ', '') =
+               REPLACE(LOWER(p.desc_cust_grp3), ' ', '')
 
         LEFT JOIN payment_totals pay
-          ON pay.no_billing = p.no_billing
+            ON pay.no_billing = p.no_billing
     )
 
     SELECT
@@ -22935,6 +22936,8 @@ query.getDataKreasiFaktur = `
         p.outstanding,
         p.aging,
         p.status_piutang,
+
+        -- STATUS PENERIMAAN FAKTUR
         p.diterima,
 
         CASE
@@ -22954,10 +22957,35 @@ query.getDataKreasiFaktur = `
         END AS catatan_belum_diterima,
 
         penerimaan.created_by AS penerimaan_created_by,
-        TO_CHAR(penerimaan.created_at, 'DD/MM/YYYY HH24:MI:SS') AS penerimaan_created_at,
+        TO_CHAR(
+            penerimaan.created_at,
+            'DD/MM/YYYY HH24:MI:SS'
+        ) AS penerimaan_created_at,
         penerimaan.updated_by AS penerimaan_updated_by,
-        TO_CHAR(penerimaan.updated_at, 'DD/MM/YYYY HH24:MI:SS') AS penerimaan_updated_at,
+        TO_CHAR(
+            penerimaan.updated_at,
+            'DD/MM/YYYY HH24:MI:SS'
+        ) AS penerimaan_updated_at,
 
+        -- STATUS PENERUSAN KE INKASO
+        p.diteruskan_ke_inkaso,
+
+        penerusan.status_id AS status_diteruskan_id,
+        penerusan.kd_status AS kd_status_diteruskan,
+        penerusan.keterangan AS keterangan_diteruskan,
+
+        penerusan.created_by AS diteruskan_created_by,
+        TO_CHAR(
+            penerusan.created_at,
+            'DD/MM/YYYY HH24:MI:SS'
+        ) AS tanggal_diteruskan,
+        penerusan.updated_by AS diteruskan_updated_by,
+        TO_CHAR(
+            penerusan.updated_at,
+            'DD/MM/YYYY HH24:MI:SS'
+        ) AS diteruskan_updated_at,
+
+        -- DATA AUDIT
         p.created_by,
         p.created_at,
         p.updated_by,
@@ -22970,12 +22998,13 @@ query.getDataKreasiFaktur = `
     FROM piutang_data p
 
     LEFT JOIN public.m_customer mc
-      ON mc.kode_customer = p.customer
+        ON mc.kode_customer = p.customer
 
     LEFT JOIN public.m_referensi mr_cabang
-      ON mr_cabang.kd_ref = p.cabang
-     AND mr_cabang.jns_ref = 'cabang_id'
+        ON mr_cabang.kd_ref = p.cabang
+       AND mr_cabang.jns_ref = 'cabang_id'
 
+    -- HISTORY PENERIMAAN FAKTUR
     LEFT JOIN LATERAL (
         SELECT
             ds.status_id,
@@ -22993,6 +23022,25 @@ query.getDataKreasiFaktur = `
             ds.status_id DESC
         LIMIT 1
     ) penerimaan ON TRUE
+
+    -- HISTORY PENERUSAN KE INKASO
+    LEFT JOIN LATERAL (
+        SELECT
+            ds.status_id,
+            ds.kd_status,
+            ds.keterangan,
+            ds.created_by,
+            ds.created_at,
+            ds.updated_by,
+            ds.updated_at
+        FROM public.d_status ds
+        WHERE ds.foreign_id = p.piutang_id
+          AND ds.kegiatan = 'DITERUSKAN_KE_INKASO'
+        ORDER BY
+            ds.created_at DESC NULLS LAST,
+            ds.status_id DESC
+        LIMIT 1
+    ) penerusan ON TRUE
 
     WHERE 1 = 1
         :condition
@@ -23071,6 +23119,7 @@ query.countDataKreasiFaktur = `
             END AS status_piutang,
 
             p.diterima,
+            p.diteruskan_ke_inkaso,
             p.created_by,
             p.created_at,
             p.updated_by,
@@ -23160,6 +23209,7 @@ query.summaryDataKreasiFaktur = `
             END AS status_piutang,
 
             p.diterima,
+            p.diteruskan_ke_inkaso,
             p.created_by,
             p.created_at,
             p.updated_by,
@@ -23338,7 +23388,7 @@ query.getDataVerifikasiTukarFaktur = `
     LEFT JOIN public.m_user mu
       ON mu.nip = fp.nip
 
-    WHERE p.diterima = '1'
+    WHERE p.diteruskan_ke_inkaso = '1'
         :condition
 
     ORDER BY
@@ -23387,7 +23437,7 @@ query.countDataVerifikasiTukarFaktur = `
     LEFT JOIN public.m_user mu
       ON mu.nip = fp.nip
 
-    WHERE p.diterima = '1'
+    WHERE p.diteruskan_ke_inkaso = '1'
         :condition
 `;
 
@@ -23439,7 +23489,7 @@ query.summaryDataVerifikasiTukarFaktur = `
     LEFT JOIN public.m_user mu
       ON mu.nip = fp.nip
 
-    WHERE p.diterima = '1'
+    WHERE p.diteruskan_ke_inkaso = '1'
         :condition
 `;
 
@@ -27741,7 +27791,7 @@ query.getDataLaporan = `
 //     LEFT JOIN M_REFERENSI mr1
 //         ON mr1.kd_ref = p.channel_id
 //         AND mr1.jns_ref = 'channel_id'
-        
+
 //     LEFT JOIN m_user mu 
 //         ON mu.kode_sales = p.sales
 
@@ -44173,7 +44223,7 @@ query.getDaftarPekerjaanPenugasanTukarFaktur = `
         WHERE dp.no_billing = p.no_billing
     ) pay ON TRUE
 
-    WHERE p.diterima = '1'
+    WHERE p.diteruskan_ke_inkaso = '1'
       AND (fp.fp_tukar_id IS NULL)
       :condition
 
@@ -44233,7 +44283,7 @@ query.countDaftarPekerjaanPenugasanTukarFaktur = `
       ON mr.kd_ref = p.cabang
      AND mr.jns_ref = 'cabang_id'
 
-    WHERE p.diterima = '1'
+    WHERE p.diteruskan_ke_inkaso = '1'
       AND (fp.fp_tukar_id IS NULL)
       :condition
 `;
@@ -44407,7 +44457,7 @@ query.getDaftarPekerjaanPenugasanPenagihan = `
         WHERE dp.no_billing = p.no_billing
     ) pay ON TRUE
 
-    WHERE p.diterima = '1'
+    WHERE p.diteruskan_ke_inkaso = '1'
       AND (fp.fp_penagihan_id IS NULL)
       :condition
 
@@ -44467,7 +44517,7 @@ query.countDaftarPekerjaanPenugasanPenagihan = `
       ON mr.kd_ref = p.cabang
      AND mr.jns_ref = 'cabang_id'
 
-    WHERE p.diterima = '1'
+    WHERE p.diteruskan_ke_inkaso = '1'
       AND (fp.fp_penagihan_id IS NULL)
       :condition
 `;
@@ -44641,7 +44691,7 @@ query.getDaftarPekerjaanVerifikasiTukarFaktur = `
         WHERE dp.no_billing = p.no_billing
     ) pay ON TRUE
 
-    WHERE p.diterima = '1'
+    WHERE p.diteruskan_ke_inkaso = '1'
       AND (fp.fp_tukar_id IS NOT NULL
       AND NOT EXISTS (
           SELECT 1 FROM public.d_status ds
@@ -44707,7 +44757,7 @@ query.countDaftarPekerjaanVerifikasiTukarFaktur = `
       ON mr.kd_ref = p.cabang
      AND mr.jns_ref = 'cabang_id'
 
-    WHERE p.diterima = '1'
+    WHERE p.diteruskan_ke_inkaso = '1'
       AND (fp.fp_tukar_id IS NOT NULL
       AND NOT EXISTS (
           SELECT 1 FROM public.d_status ds
@@ -44887,7 +44937,7 @@ query.getDaftarPekerjaanVerifikasiPenagihan = `
         WHERE dp.no_billing = p.no_billing
     ) pay ON TRUE
 
-    WHERE p.diterima = '1'
+    WHERE p.diteruskan_ke_inkaso = '1'
       AND (fp.fp_penagihan_id IS NOT NULL
       AND NOT EXISTS (
           SELECT 1 FROM public.d_status ds
@@ -44953,7 +45003,7 @@ query.countDaftarPekerjaanVerifikasiPenagihan = `
       ON mr.kd_ref = p.cabang
      AND mr.jns_ref = 'cabang_id'
 
-    WHERE p.diterima = '1'
+    WHERE p.diteruskan_ke_inkaso = '1'
       AND (fp.fp_penagihan_id IS NOT NULL
       AND NOT EXISTS (
           SELECT 1 FROM public.d_status ds
@@ -45039,7 +45089,7 @@ query.getDaftarPekerjaanPenerimaanPenugasanTukarFaktur = `
         ) status_bayar ON status_bayar.kd_status = 'S'
         WHERE dp.no_billing = p.no_billing
     ) pay ON TRUE
-    WHERE p.diterima = '1'
+    WHERE p.diteruskan_ke_inkaso = '1'
       AND fp.fp_tukar_id IS NOT NULL AND fp.status_tukar_faktur IS NULL\n      :condition
     ORDER BY p.posting_date DESC NULLS LAST, p.no_faktur DESC NULLS LAST, p.piutang_id DESC
     LIMIT :limit OFFSET :offset
@@ -45077,7 +45127,7 @@ query.countDaftarPekerjaanPenerimaanPenugasanTukarFaktur = `
     ) fp ON TRUE
     LEFT JOIN public.m_customer mc ON mc.kode_customer = p.customer
     LEFT JOIN public.m_referensi mr ON mr.kd_ref = p.cabang AND mr.jns_ref = 'cabang_id'
-    WHERE p.diterima = '1'
+    WHERE p.diteruskan_ke_inkaso = '1'
       AND fp.fp_tukar_id IS NOT NULL AND fp.status_tukar_faktur IS NULL\n      :condition
 
 `;
@@ -45153,7 +45203,7 @@ query.getDaftarPekerjaanPenerimaanPenugasanPenagihan = `
         ) status_bayar ON status_bayar.kd_status = 'S'
         WHERE dp.no_billing = p.no_billing
     ) pay ON TRUE
-    WHERE p.diterima = '1'
+    WHERE p.diteruskan_ke_inkaso = '1'
       AND fp.fp_penagihan_id IS NOT NULL AND fp.status_penagihan IS NULL\n      :condition
     ORDER BY p.posting_date DESC NULLS LAST, p.no_faktur DESC NULLS LAST, p.piutang_id DESC
     LIMIT :limit OFFSET :offset
@@ -45191,7 +45241,7 @@ query.countDaftarPekerjaanPenerimaanPenugasanPenagihan = `
     ) fp ON TRUE
     LEFT JOIN public.m_customer mc ON mc.kode_customer = p.customer
     LEFT JOIN public.m_referensi mr ON mr.kd_ref = p.cabang AND mr.jns_ref = 'cabang_id'
-    WHERE p.diterima = '1'
+    WHERE p.diteruskan_ke_inkaso = '1'
       AND fp.fp_penagihan_id IS NOT NULL AND fp.status_penagihan IS NULL\n      :condition
 
 `;
@@ -45303,7 +45353,7 @@ query.getDaftarPekerjaanTukarFaktur = `
         WHERE dp.no_billing = p.no_billing
     ) pay ON TRUE
 
-    WHERE p.diterima = '1'
+    WHERE p.diteruskan_ke_inkaso = '1'
 
       -- BELUM DITUKAR
       AND tf.tukar_faktur_id IS NULL
@@ -45364,7 +45414,7 @@ query.countDaftarPekerjaanTukarFaktur = `
     LEFT JOIN public.m_user mus
         ON mus.kode_sales = p.sales
 
-    WHERE p.diterima = '1'
+    WHERE p.diteruskan_ke_inkaso = '1'
 
       -- BELUM DITUKAR
       AND tf.tukar_faktur_id IS NULL
@@ -45489,7 +45539,7 @@ query.getDaftarPekerjaanPembayaran = `
             = BTRIM(COALESCE(p.no_billing, ''))
     ) cod ON TRUE
 
-    WHERE p.diterima = '1'
+    WHERE p.diteruskan_ke_inkaso = '1'
 
       -- ===============================================
       -- BELUM ADA STATUS SELESAI PENAGIHAN
@@ -45543,7 +45593,7 @@ query.countDaftarPekerjaanPembayaran = `
     -- =================================================
     -- PENUGASAN PENAGIHAN MILIK SALES
     -- =================================================
-    WHERE p.diterima = '1'
+    WHERE p.diteruskan_ke_inkaso = '1'
 
       AND EXISTS (
           SELECT 1
